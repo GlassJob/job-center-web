@@ -232,16 +232,21 @@ onMounted(() => {
 .count {
   padding: 16px 18px;
   cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .count.is-static {
   cursor: default;
 }
 .count:hover:not(.is-static) {
+  transform: translateY(-2px);
   border-color: var(--jc-primary-mid);
+  box-shadow: var(--jc-shadow-md);
 }
 .count .n {
   font-size: 26px;
   font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 .count .l {
   color: var(--jc-text-secondary);

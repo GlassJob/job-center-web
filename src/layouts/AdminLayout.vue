@@ -5,7 +5,10 @@
         <div class="logo" aria-hidden="true">
           <img src="/logo.svg" width="28" height="28" alt="" />
         </div>
-        <div v-show="!collapsed" class="wordmark">任务中心</div>
+        <div v-show="!collapsed" class="brand-text">
+          <div class="wordmark">任务中心</div>
+          <div class="brand-sub">调度控制台</div>
+        </div>
       </div>
 
       <nav class="nav">
@@ -233,13 +236,17 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
 .shell {
   display: flex;
   min-height: 100vh;
-  background: var(--jc-bg);
+  background:
+    radial-gradient(900px 320px at 12% -8%, rgba(113, 71, 232, 0.09), transparent 60%),
+    var(--jc-bg);
 }
 .sidebar {
   width: var(--jc-sidebar-width);
   flex-shrink: 0;
-  background: var(--jc-sidebar-bg);
-  border-right: 1px solid var(--jc-border);
+  background:
+    linear-gradient(180deg, rgba(113, 71, 232, 0.16), transparent 180px),
+    var(--jc-sidebar-bg);
+  border-right: 1px solid #0e0c14;
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -254,9 +261,10 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 16px 14px;
+  padding: 16px 16px 14px;
   cursor: pointer;
   min-height: 64px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .collapsed .brand {
   justify-content: center;
@@ -270,47 +278,57 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   height: 28px;
   flex-shrink: 0;
 }
+.brand-text {
+  min-width: 0;
+}
 .wordmark {
   font-weight: 700;
-  line-height: 1.2;
-  font-size: 16px;
-  color: #1c1c28;
+  line-height: 1.15;
+  font-size: 15px;
+  color: #fff;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.brand-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--jc-sidebar-muted);
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
 .nav {
-  padding: 8px 12px 16px;
+  padding: 10px 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   overflow: auto;
 }
 .group-title {
-  margin: 14px 10px 6px;
+  margin: 16px 10px 6px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--jc-text-muted);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--jc-sidebar-muted);
+  letter-spacing: 0.08em;
 }
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
+  height: 38px;
   padding: 0 12px;
   border-radius: 10px;
-  color: #3f3f4a;
+  color: var(--jc-sidebar-text);
   font-weight: 500;
 }
 .nav-item:hover {
-  background: #f3f0fc;
-  color: var(--jc-primary);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
 }
 .nav-item.active {
-  background: var(--jc-primary);
+  background: linear-gradient(180deg, #7c56f2 0%, #6840d8 100%);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(113, 71, 232, 0.28);
+  box-shadow: 0 8px 18px rgba(90, 53, 209, 0.32);
 }
 .collapsed .nav-item {
   justify-content: center;
@@ -324,8 +342,9 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
 }
 .topbar {
   height: var(--jc-header-height);
-  background: #fff;
-  border-bottom: 1px solid var(--jc-border);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(231, 232, 238, 0.95);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -390,10 +409,15 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   display: flex;
   align-items: center;
   gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  background: #f6f5fb;
+  border: 1px solid var(--jc-border);
 }
 .avatar {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: #ede9fe;
   color: var(--jc-primary);
@@ -412,7 +436,7 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   white-space: nowrap;
 }
 .content {
-  padding: 20px 24px 32px;
+  padding: 22px 28px 40px;
   flex: 1;
 }
 </style>

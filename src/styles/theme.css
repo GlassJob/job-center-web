@@ -3,20 +3,22 @@
   --jc-primary-hover: #5a35d1;
   --jc-primary-soft: #f1edfd;
   --jc-primary-mid: #e2dafc;
-  --jc-bg: #f8f9fc;
-  --jc-sidebar-bg: #fbfbfd;
+  --jc-bg: #f3f4f8;
+  --jc-sidebar-bg: #14121c;
+  --jc-sidebar-text: #d5d0e2;
+  --jc-sidebar-muted: #8a849c;
   --jc-card: #ffffff;
-  --jc-border: #e9eaef;
-  --jc-border-strong: #dcdde5;
+  --jc-border: #e7e8ee;
+  --jc-border-strong: #d5d6df;
   --jc-text: #18181b;
   --jc-text-secondary: #6b7280;
   --jc-text-muted: #9ca3af;
   --jc-radius: 8px;
-  --jc-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
-  --jc-shadow-md: 0 8px 24px rgba(24, 24, 27, 0.06);
-  --jc-sidebar-width: 228px;
-  --jc-sidebar-collapsed: 68px;
-  --jc-header-height: 64px;
+  --jc-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
+  --jc-shadow-md: 0 10px 28px rgba(24, 24, 27, 0.08);
+  --jc-sidebar-width: 232px;
+  --jc-sidebar-collapsed: 72px;
+  --jc-header-height: 56px;
   --jc-success: #0e9f6e;
   --jc-warning: #d97706;
   --jc-danger: #e02424;
@@ -83,8 +85,18 @@ a:hover {
 .jc-card {
   background: var(--jc-card);
   border: 1px solid var(--jc-border);
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: var(--jc-shadow);
+}
+
+.table-card {
+  padding: 14px 16px 10px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 2px 6px;
 }
 
 .jc-toolbar {
@@ -92,7 +104,7 @@ a:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .jc-toolbar .el-input {
@@ -173,16 +185,44 @@ a:hover {
 }
 
 .el-table {
-  --el-table-header-bg-color: #f7f8fb;
+  --el-table-header-bg-color: #f7f6fb;
   --el-table-header-text-color: #6b7280;
-  --el-table-row-hover-bg-color: #f8f6ff;
-  --el-table-border-color: var(--jc-border);
+  --el-table-row-hover-bg-color: #f6f3ff;
+  --el-table-border-color: #eef0f4;
+  --el-table-bg-color: transparent;
   font-size: 13px;
 }
 
 .el-table th.el-table__cell {
   font-weight: 600;
   font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+.el-table td.el-table__cell {
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+
+.el-table .cell {
+  line-height: 1.45;
+}
+
+.el-empty {
+  --el-empty-image-width: 84px;
+  padding: 18px 0 12px;
+}
+
+.el-empty__description p {
+  color: var(--jc-text-secondary);
+}
+
+.el-alert {
+  border-radius: 12px;
+}
+
+.el-breadcrumb {
+  font-size: 13px;
 }
 
 .el-table .el-table__row {

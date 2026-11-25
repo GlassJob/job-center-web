@@ -23,16 +23,21 @@ defineProps<{
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  padding-bottom: 2px;
 }
 .titles h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
 }
 .desc {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
+  max-width: 680px;
   color: var(--jc-text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
 }
 .actions {
   display: flex;

@@ -58,8 +58,10 @@ async function copy(text: string) {
 .entity-header {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 16px;
   padding: 18px 20px;
+  background: linear-gradient(180deg, #fcfbff 0%, #fff 70%);
 }
 .lead {
   display: flex;
@@ -69,13 +71,14 @@ async function copy(text: string) {
 .tile {
   width: 48px;
   height: 48px;
-  border-radius: 10px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   background: #7147e8;
   flex-shrink: 0;
+  box-shadow: 0 8px 16px rgba(113, 71, 232, 0.24);
 }
 .meta {
   min-width: 0;

@@ -17,54 +17,70 @@
 
     <div class="stat-grid">
       <button class="stat jc-card" type="button" @click="$router.push('/services')">
-        <div class="stat-label">服务</div>
-        <div class="stat-value">{{ dash(overview?.service_count) }}</div>
-        <div class="stat-sub">已注册执行器 / 应用</div>
+        <span class="stat-icon tone-violet"><el-icon><OfficeBuilding /></el-icon></span>
+        <span class="stat-body">
+          <span class="stat-label">服务</span>
+          <span class="stat-value">{{ dash(overview?.service_count) }}</span>
+          <span class="stat-sub">已注册执行器 / 应用</span>
+        </span>
       </button>
       <button class="stat jc-card" type="button" @click="$router.push('/jobs')">
-        <div class="stat-label">任务</div>
-        <div class="stat-value">{{ dash(overview?.job_count) }}</div>
-        <div class="stat-sub">启用 {{ overview?.enabled_job_count ?? '—' }} 个</div>
+        <span class="stat-icon tone-blue"><el-icon><List /></el-icon></span>
+        <span class="stat-body">
+          <span class="stat-label">任务</span>
+          <span class="stat-value">{{ dash(overview?.job_count) }}</span>
+          <span class="stat-sub">启用 {{ overview?.enabled_job_count ?? '—' }} 个</span>
+        </span>
       </button>
       <button class="stat jc-card" type="button" @click="$router.push('/instances')">
-        <div class="stat-label">在线实例</div>
-        <div class="stat-value" :class="{ ok: (overview?.instance_counts.ONLINE || 0) > 0 }">
-          {{ dash(overview?.instance_counts.ONLINE) }}
-        </div>
-        <div class="stat-sub">共 {{ instanceTotal }} 个实例</div>
+        <span class="stat-icon tone-green"><el-icon><Cpu /></el-icon></span>
+        <span class="stat-body">
+          <span class="stat-label">在线实例</span>
+          <span class="stat-value" :class="{ ok: (overview?.instance_counts.ONLINE || 0) > 0 }">
+            {{ dash(overview?.instance_counts.ONLINE) }}
+          </span>
+          <span class="stat-sub">共 {{ instanceTotal }} 个实例</span>
+        </span>
       </button>
       <button class="stat jc-card" type="button" @click="$router.push('/instances')">
-        <div class="stat-label">异常实例</div>
-        <div class="stat-value" :class="{ bad: unhealthyCount > 0 }">
-          {{ dash(unhealthyCount) }}
-        </div>
-        <div class="stat-sub">非在线的执行器</div>
+        <span class="stat-icon" :class="unhealthyCount > 0 ? 'tone-red' : 'tone-muted'">
+          <el-icon><WarningFilled /></el-icon>
+        </span>
+        <span class="stat-body">
+          <span class="stat-label">异常实例</span>
+          <span class="stat-value" :class="{ bad: unhealthyCount > 0 }">
+            {{ dash(unhealthyCount) }}
+          </span>
+          <span class="stat-sub">非在线的执行器</span>
+        </span>
       </button>
     </div>
 
-    <div class="stat-grid reserved-grid">
-      <div class="stat jc-card">
+    <div class="metric-strip jc-card">
+      <div class="metric">
         <div class="stat-label">今日调度</div>
-        <div class="stat-value">{{ dash(overview?.execution_today.total) }}</div>
+        <div class="metric-value">{{ dash(overview?.execution_today.total) }}</div>
         <div class="stat-sub">今日创建的执行数</div>
       </div>
-      <div class="stat jc-card">
+      <div class="metric">
         <div class="stat-label">今日成功 / 失败</div>
-        <div class="stat-value">
-          {{ dash(overview?.execution_today.success) }} / {{ dash(overview?.execution_today.failed) }}
+        <div class="metric-value">
+          <span class="ok">{{ dash(overview?.execution_today.success) }}</span>
+          <span class="slash">/</span>
+          <span :class="{ bad: (overview?.execution_today.failed || 0) > 0 }">
+            {{ dash(overview?.execution_today.failed) }}
+          </span>
         </div>
         <div class="stat-sub">取消 {{ overview?.execution_today.canceled ?? '—' }}</div>
       </div>
-      <div class="stat jc-card">
+      <div class="metric">
         <div class="stat-label">运行中</div>
-        <div class="stat-value">{{ dash(overview?.execution_today.running) }}</div>
+        <div class="metric-value">{{ dash(overview?.execution_today.running) }}</div>
         <div class="stat-sub">排队 / 派发 / 执行中</div>
       </div>
-      <div class="stat jc-card">
+      <div class="metric">
         <div class="stat-label">存活 / 就绪</div>
-        <div class="stat-value" :class="tone(liveOk && readyOk)">
-          {{ healthText }}
-        </div>
+        <div class="metric-value" :class="tone(liveOk && readyOk)">{{ healthText }}</div>
         <div class="stat-sub">调度中心自身健康检查</div>
       </div>
     </div>
@@ -88,7 +104,12 @@
         </div>
       </div>
       <div class="loop-grid">
-        <div v-for="item in loopItems" :key="item.key" class="loop-item">
+        <div
+          v-for="item in loopItems"
+          :key="item.key"
+          class="loop-item"
+          :class="`is-${phaseMeta(item.loop?.phase).tone}`"
+        >
           <div class="loop-title">{{ item.label }}</div>
           <StatusTag
             :status="item.loop?.phase"
@@ -184,6 +205,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Cpu, List, OfficeBuilding, WarningFilled } from '@element-plus/icons-vue'
 import { healthApi, overviewApi, schedulerApi } from '@/api'
 import type { Overview, OverviewFailedItem, OverviewUpcomingItem, SchedulerStatus } from '@/api/types'
 import { useClusterStore } from '@/stores/cluster'
@@ -321,34 +343,96 @@ onMounted(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
-.reserved-grid { margin-top: 0; }
 @media (max-width: 1100px) {
-  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid,
+  .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .stat {
-  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 16px 15px;
   text-align: left;
   border: 1px solid var(--jc-border);
   background: #fff;
   cursor: pointer;
+  appearance: none;
+  color: inherit;
+  font: inherit;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.stat:hover {
+  transform: translateY(-2px);
+  border-color: var(--jc-primary-mid);
+  box-shadow: var(--jc-shadow-md);
+}
+.stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 18px;
+}
+.tone-violet { background: #f1edfd; color: #7147e8; }
+.tone-blue { background: #e8f0fe; color: #1d4ed8; }
+.tone-green { background: #def7ec; color: #046c4e; }
+.tone-red { background: #fde8e8; color: #9b1c1c; }
+.tone-muted { background: #f3f4f6; color: #6b7280; }
+.stat-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .stat-label {
   color: var(--jc-text-muted);
   font-size: 12px;
   font-weight: 600;
 }
-.stat-value {
-  margin-top: 6px;
+.stat-value,
+.metric-value {
+  margin-top: 2px;
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
-.stat-value.ok { color: var(--jc-success); }
-.stat-value.bad { color: var(--jc-danger); }
+.metric-value { font-size: 22px; }
+.stat-value.ok,
+.metric-value.ok,
+.ok { color: var(--jc-success); }
+.stat-value.bad,
+.metric-value.bad,
+.bad { color: var(--jc-danger); }
+.slash {
+  margin: 0 4px;
+  color: var(--jc-text-muted);
+  font-weight: 500;
+}
 .stat-sub {
   margin-top: 4px;
   color: var(--jc-text-secondary);
   font-size: 12px;
+}
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px 6px;
+}
+.metric {
+  padding: 12px 16px 14px;
+}
+.metric + .metric {
+  border-left: 1px solid var(--jc-border);
+}
+@media (max-width: 1100px) {
+  .metric:nth-child(3) { border-left: 0; }
+  .metric:nth-child(odd) { border-left: 0; }
+  .metric:nth-child(n + 3) { border-top: 1px solid var(--jc-border); }
 }
 .split {
   display: grid;
@@ -358,15 +442,17 @@ onMounted(() => {
 @media (max-width: 1100px) {
   .split { grid-template-columns: 1fr; }
 }
-.list-card { padding: 18px 20px 20px; }
+.list-card { padding: 8px 8px 10px; }
 .list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 4px;
+  padding: 8px 10px 6px;
 }
-.list-head h3 { margin: 0; font-size: 15px; }
+.list-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .scheduler-actions { display: flex; gap: 4px; align-items: center; }
+.scheduler-card .list-head { padding-bottom: 10px; }
 .scheduler-meta {
   margin-top: 4px;
   color: var(--jc-text-secondary);
@@ -380,16 +466,33 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  padding: 0 8px 8px;
 }
 @media (max-width: 900px) {
   .loop-grid { grid-template-columns: 1fr; }
 }
 .loop-item {
-  padding: 12px 14px;
+  position: relative;
+  padding: 14px 14px 12px 16px;
   border: 1px solid var(--jc-border);
-  border-radius: 10px;
-  background: #fafafa;
+  border-radius: 12px;
+  background: #fafafc;
+  overflow: hidden;
 }
+.loop-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #d1d5db;
+}
+.loop-item.is-success::before { background: var(--jc-success); }
+.loop-item.is-warning::before { background: var(--jc-warning); }
+.loop-item.is-danger::before { background: var(--jc-danger); }
+.loop-item.is-primary::before { background: var(--jc-primary); }
+.loop-item.is-info::before { background: var(--jc-info); }
 .loop-title {
   font-size: 13px;
   font-weight: 600;
