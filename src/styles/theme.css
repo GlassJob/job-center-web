@@ -115,6 +115,36 @@ a:hover {
   flex: 1;
 }
 
+.jc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jc-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--jc-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--jc-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jc-chip:hover {
+  border-color: var(--jc-primary-mid);
+  color: var(--jc-primary);
+}
+
+.jc-chip.is-on {
+  background: var(--jc-primary-soft);
+  border-color: var(--jc-primary-mid);
+  color: var(--jc-primary);
+}
+
 .jc-muted {
   color: var(--jc-text-muted);
 }

@@ -2,7 +2,7 @@
   <div class="jc-page" v-loading="loading">
     <template v-if="execution">
       <EntityHeader
-        :name="`执行 ${shortId(execution.id)}`"
+        :name="execution.job_name || execution.job_code || `执行 ${shortId(execution.id)}`"
         :code="execution.id"
         :status="execution.status"
         :icon="VideoPlay"
@@ -25,7 +25,8 @@
             <dd class="jc-code">{{ execution.id }}</dd>
             <dt>任务</dt>
             <dd>
-              <router-link :to="jobLink">{{ execution.job_code || '任务' }}</router-link>
+              <router-link :to="jobLink">{{ execution.job_name || execution.job_code || '任务' }}</router-link>
+              <div v-if="execution.job_name && execution.job_code" class="jc-code">{{ execution.job_code }}</div>
             </dd>
             <dt>状态</dt>
             <dd>
@@ -137,10 +138,13 @@
       <div class="jc-card info logs-card">
         <div class="logs-head">
           <h3 class="jc-section-title">执行日志</h3>
-          <el-button link type="primary" :loading="logsLoading" @click="() => loadLogs({ reset: true })">刷新</el-button>
+          <div class="logs-actions">
+            <el-button v-if="!stickToBottom && logs.length" link type="primary" @click="jumpBottom">回到底部</el-button>
+            <el-button link type="primary" :loading="logsLoading" @click="() => loadLogs({ reset: true })">刷新</el-button>
+          </div>
         </div>
         <el-empty v-if="!logsLoading && logs.length === 0" description="暂无日志（执行器需上报 task.log）" />
-        <div v-else class="log-stream">
+        <div v-else ref="logBox" class="log-stream" @scroll="onLogScroll">
           <div v-for="item in logs" :key="item.id" class="log-line">
             <span class="log-meta">#{{ item.sequence }} {{ item.level }}</span>
             <span class="log-msg">{{ item.message }}</span>
@@ -152,11 +156,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { executionsApi, jobsApi, servicesApi } from '@/api'
+import { executionsApi } from '@/api'
 import type { ExecutionLogView, ExecutionView } from '@/api/types'
 import { handleConflict, toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
@@ -179,6 +183,8 @@ const execution = ref<ExecutionView | null>(null)
 const logs = ref<ExecutionLogView[]>([])
 const logsLoading = ref(false)
 const logAfter = ref(0)
+const logBox = ref<HTMLElement | null>(null)
+const stickToBottom = ref(true)
 let logPollTimer: ReturnType<typeof setInterval> | null = null
 
 const serviceId = computed(() => route.params.serviceId as string)
@@ -193,19 +199,9 @@ function shortId(id: string): string {
 async function load() {
   loading.value = true
   try {
-    try {
-      const service = await servicesApi.get(serviceId.value)
-      crumbs.setServiceTitle(service.name || service.code)
-    } catch {
-      crumbs.setServiceTitle('服务')
-    }
-    try {
-      const job = await jobsApi.get(serviceId.value, jobId.value)
-      crumbs.setJobTitle(job.name || job.code)
-    } catch {
-      crumbs.setJobTitle('任务')
-    }
     execution.value = await executionsApi.get(serviceId.value, jobId.value, executionId.value)
+    crumbs.setServiceTitle(execution.value.service_name || execution.value.service_code || '服务')
+    crumbs.setJobTitle(execution.value.job_name || execution.value.job_code || '任务')
     session.updateExecution(execution.value.id, { status: execution.value.status })
     await loadLogs({ reset: true })
     startLogPoll()
@@ -242,6 +238,17 @@ async function loadLogs(opts?: { reset?: boolean; silent?: boolean }) {
   } finally {
     if (!silent) logsLoading.value = false
   }
+}
+
+function onLogScroll(event: Event) {
+  const el = event.target as HTMLElement
+  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+}
+
+async function jumpBottom() {
+  stickToBottom.value = true
+  await nextTick()
+  if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
 }
 
 function stopLogPoll() {
@@ -294,6 +301,13 @@ async function onCancel() {
   }
 }
 
+watch(logs, () => {
+  if (!stickToBottom.value) return
+  void nextTick(() => {
+    if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+  })
+})
+
 onMounted(() => {
   void load()
 })
@@ -322,6 +336,7 @@ onUnmounted(() => {
   margin-bottom: 8px;
 }
 .logs-head .jc-section-title { margin: 0; }
+.logs-actions { display: flex; align-items: center; gap: 8px; }
 .log-stream {
   max-height: 360px;
   overflow: auto;

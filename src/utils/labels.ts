@@ -57,7 +57,7 @@ export const RESOURCE_TYPE_LABELS: Record<string, string> = {
   service: '服务',
   job: '任务',
   schedule: '调度',
-  instance: '实例',
+  instance: '执行器',
   execution: '执行',
   credential: '凭据',
   client: '客户端',

@@ -1,16 +1,15 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="任务管理" description="跨服务查看任务、调度和下一次触发时间，并直接执行一次。">
-      <el-button @click="cluster.refresh(true)">刷新</el-button>
+    <PageHeader title="任务" description="按服务、启用和注册状态搜索全部任务。筛选会记在地址栏里，刷新或分享链接后仍然有效。">
+      <el-button :loading="loading" @click="fetchList">刷新</el-button>
     </PageHeader>
 
     <el-alert
-      v-if="cluster.truncated"
+      v-if="scheduleLimited"
       type="info"
       show-icon
       :closable="false"
-      title="当前页只加载前 100 条全局任务，可继续用筛选缩小范围。"
-      style="border-radius: 10px"
+      title="调度筛选会在当前搜索条件下检查前 100 条任务。"
     />
 
     <div class="jc-card table-card">
@@ -23,7 +22,7 @@
           style="width: 220px"
         >
           <el-option
-            v-for="item in cluster.services"
+            v-for="item in services"
             :key="item.id"
             :label="`${item.name} (${item.code})`"
             :value="item.id"
@@ -34,33 +33,45 @@
           clearable
           placeholder="搜索任务名称、编码或处理器"
           style="width: 260px"
-          @keyup.enter="page = 1"
         />
-        <el-select v-model="enabled" clearable placeholder="是否启用" style="width: 140px">
-          <el-option label="启用" value="true" />
-          <el-option label="停用" value="false" />
+        <div class="jc-chips">
+          <button
+            v-for="item in enabledChips"
+            :key="item.value"
+            type="button"
+            class="jc-chip"
+            :class="{ 'is-on': enabled === item.value }"
+            @click="enabled = item.value"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+        <el-select v-model="jobStatus" clearable placeholder="注册状态" style="width: 140px">
+          <el-option label="已注册" value="ACTIVE" />
+          <el-option label="失联" value="ORPHANED" />
+          <el-option label="已停用" value="DISABLED" />
         </el-select>
         <el-select v-model="scheduleState" clearable placeholder="调度" style="width: 150px">
           <el-option label="有启用中的调度" value="on" />
           <el-option label="无启用调度" value="off" />
         </el-select>
         <span class="jc-toolbar-spacer" />
-        <span class="jc-muted">共 {{ filtered.length }} 条</span>
+        <span class="jc-muted">共 {{ total }} 条</span>
       </div>
 
-      <el-table v-loading="cluster.loading" :data="paged" @row-click="goDetail">
+      <el-table v-loading="loading" :data="list" @row-click="goDetail">
         <el-table-column label="任务" min-width="220">
           <template #default="{ row }">
-            <div class="name">{{ row.job.name }}</div>
-            <div class="jc-code">{{ row.job.code }}</div>
+            <div class="name">{{ row.name }}</div>
+            <div class="jc-code">{{ row.code }}</div>
           </template>
         </el-table-column>
         <el-table-column label="服务" min-width="160">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="goService(row.service.id)">
-              {{ row.service.name }}
+            <el-button link type="primary" @click.stop="goService(row.service_id)">
+              {{ row.service_name || row.service_code || '服务' }}
             </el-button>
-            <div class="jc-code">{{ row.service.code }}</div>
+            <div class="jc-code">{{ row.service_code }}</div>
           </template>
         </el-table-column>
         <el-table-column label="调度" min-width="200">
@@ -69,31 +80,36 @@
             <div class="jc-muted">{{ scheduleStateText(row.schedules) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="下次触发" width="180">
+        <el-table-column label="下次触发" width="140">
           <template #default="{ row }">
-            {{ formatTime(primarySchedule(row.schedules)?.next_fire_at) }}
+            <TimeText :value="primarySchedule(row.schedules)?.next_fire_at" />
           </template>
         </el-table-column>
-        <el-table-column label="最近执行" width="160">
+        <el-table-column label="最近执行" width="170">
           <template #default="{ row }">
-            <template v-if="row.job.last_execution_id">
-              <StatusTag :status="row.job.last_execution_status" />
-              <div class="jc-muted">{{ formatTime(row.job.last_execution_at) }}</div>
-            </template>
+            <button
+              v-if="row.last_execution_id"
+              type="button"
+              class="last-exec"
+              @click.stop="goExecution(row)"
+            >
+              <StatusTag :status="row.last_execution_status" />
+              <TimeText :value="row.last_execution_at" />
+            </button>
             <span v-else class="placeholder">—</span>
           </template>
         </el-table-column>
         <el-table-column label="启用" width="80">
           <template #default="{ row }">
             <el-switch
-              :model-value="row.job.enabled"
+              :model-value="row.enabled"
               @click.stop
               @change="(v: boolean) => toggleEnabled(row, v)"
             />
           </template>
         </el-table-column>
         <el-table-column label="处理器" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.job.handler || '—' }}</template>
+          <template #default="{ row }">{{ row.handler || '—' }}</template>
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
@@ -109,7 +125,7 @@
           v-model:page-size="limit"
           background
           layout="total, sizes, prev, pager, next"
-          :total="filtered.length"
+          :total="total"
           :page-sizes="[10, 20, 50]"
         />
       </div>
@@ -117,99 +133,203 @@
 
     <TriggerJobDialog
       v-model="triggerVisible"
-      :service-id="triggerTarget?.service.id || ''"
-      :job-id="triggerTarget?.job.id || ''"
-      :job-name="triggerTarget?.job.name"
+      :service-id="triggerTarget?.service_id || ''"
+      :job-id="triggerTarget?.id || ''"
+      :job-name="triggerTarget?.name"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { jobsApi } from '@/api'
-import type { ScheduleSummary } from '@/api/types'
-import type { ClusterJob } from '@/stores/cluster'
-import { useClusterStore } from '@/stores/cluster'
+import { jobsApi, servicesApi } from '@/api'
+import type { JobView, ScheduleSummary, ServiceDetail } from '@/api/types'
 import { toastError } from '@/utils/feedback'
 import { primarySchedule, scheduleSummary } from '@/utils/schedule'
-import { formatTime } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import TimeText from '@/components/TimeText.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
 
-const cluster = useClusterStore()
+const enabledChips = [
+  { value: '', label: '全部' },
+  { value: 'true', label: '启用' },
+  { value: 'false', label: '停用' },
+]
+
 const route = useRoute()
 const router = useRouter()
-const serviceId = ref((route.query.service as string) || '')
-const keyword = ref((route.query.q as string) || '')
+const services = ref<ServiceDetail[]>([])
+const list = ref<JobView[]>([])
+const total = ref(0)
+const loading = ref(false)
+const scheduleLimited = ref(false)
+const serviceId = ref('')
+const keyword = ref('')
 const enabled = ref('')
 const scheduleState = ref('')
+const jobStatus = ref('')
 const page = ref(1)
 const limit = ref(20)
 const triggerVisible = ref(false)
-const triggerTarget = ref<ClusterJob | null>(null)
+const triggerTarget = ref<JobView | null>(null)
+const hydrating = ref(true)
 
-const filtered = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  return cluster.jobs.filter((item) => {
-    if (serviceId.value && item.service.id !== serviceId.value) return false
-    if (enabled.value === 'true' && !item.job.enabled) return false
-    if (enabled.value === 'false' && item.job.enabled) return false
-    const hasOn = item.schedules.some((s) => s.enabled)
-    if (scheduleState.value === 'on' && !hasOn) return false
-    if (scheduleState.value === 'off' && hasOn) return false
-    if (!q) return true
-    const blob = [item.job.name, item.job.code, item.job.handler, item.service.name, item.service.code]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-    return blob.includes(q)
-  })
-})
+let keywordTimer: number | undefined
+let scheduleRows: JobView[] | null = null
+let scheduleKey = ''
 
-const paged = computed(() => {
-  const start = (page.value - 1) * limit.value
-  return filtered.value.slice(start, start + limit.value)
-})
-
-function scheduleStateText(schedules: ScheduleSummary[]) {
-  const on = schedules.filter((item) => item.enabled).length
-  if (!schedules.length) return '未配置'
-  if (!on) return '调度已停用'
-  return on === schedules.length ? '调度运行中' : `${on}/${schedules.length} 条运行中`
+function qstr(value: unknown): string {
+  return typeof value === 'string' ? value : ''
 }
 
-function goDetail(row: ClusterJob) {
-  void router.push(`/services/${row.service.id}/jobs/${row.job.id}`)
+function hydrate() {
+  serviceId.value = qstr(route.query.service)
+  keyword.value = qstr(route.query.q)
+  enabled.value = qstr(route.query.enabled)
+  scheduleState.value = qstr(route.query.schedule)
+  jobStatus.value = qstr(route.query.status)
+  const nextPage = Number(route.query.page)
+  const nextLimit = Number(route.query.limit)
+  if (Number.isFinite(nextPage) && nextPage > 0) page.value = nextPage
+  if ([10, 20, 50].includes(nextLimit)) limit.value = nextLimit
+}
+
+function writeQuery() {
+  const query: Record<string, string> = {}
+  if (serviceId.value) query.service = serviceId.value
+  const q = keyword.value.trim()
+  if (q) query.q = q
+  if (enabled.value) query.enabled = enabled.value
+  if (scheduleState.value) query.schedule = scheduleState.value
+  if (jobStatus.value) query.status = jobStatus.value
+  if (page.value > 1) query.page = String(page.value)
+  if (limit.value !== 20) query.limit = String(limit.value)
+  void router.replace({ query })
+}
+
+function scheduleStateText(schedules: ScheduleSummary[] | undefined) {
+  const list = schedules || []
+  const on = list.filter((item) => item.enabled).length
+  if (!list.length) return '未配置'
+  if (!on) return '调度已停用'
+  return on === list.length ? '调度运行中' : `${on}/${list.length} 条运行中`
+}
+
+function applySchedule(rows: JobView[]) {
+  if (scheduleState.value === 'on') {
+    return rows.filter((row) => (row.schedules || []).some((item) => item.enabled))
+  }
+  if (scheduleState.value === 'off') {
+    return rows.filter((row) => !(row.schedules || []).some((item) => item.enabled))
+  }
+  return rows
+}
+
+async function fetchList() {
+  loading.value = true
+  writeQuery()
+  try {
+    const filters = {
+      keyword: keyword.value.trim() || undefined,
+      service_id: serviceId.value || undefined,
+      enabled: enabled.value || undefined,
+      status: jobStatus.value || undefined,
+    }
+    if (scheduleState.value) {
+      const key = `${filters.keyword || ''}|${filters.service_id || ''}|${filters.enabled || ''}|${filters.status || ''}|${scheduleState.value}`
+      if (scheduleKey !== key || !scheduleRows) {
+        const res = await jobsApi.listGlobal({ page: 1, limit: 100, ...filters })
+        scheduleKey = key
+        scheduleRows = applySchedule(res.list)
+        scheduleLimited.value = res.total > res.list.length
+      }
+      total.value = scheduleRows.length
+      const start = (page.value - 1) * limit.value
+      list.value = scheduleRows.slice(start, start + limit.value)
+      return
+    }
+    scheduleRows = null
+    scheduleKey = ''
+    scheduleLimited.value = false
+    const res = await jobsApi.listGlobal({
+      page: page.value,
+      limit: limit.value,
+      ...filters,
+    })
+    list.value = res.list
+    total.value = res.total
+  } catch (err) {
+    toastError(err, '加载任务失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function queueFetch(resetPage: boolean) {
+  if (hydrating.value) return
+  scheduleRows = null
+  if (resetPage && page.value !== 1) {
+    page.value = 1
+    return
+  }
+  void fetchList()
+}
+
+function goDetail(row: JobView) {
+  void router.push(`/services/${row.service_id}/jobs/${row.id}`)
 }
 
 function goService(id: string) {
   void router.push(`/services/${id}`)
 }
 
-function openTrigger(row: ClusterJob) {
+function goExecution(row: JobView) {
+  if (!row.last_execution_id) return
+  void router.push(`/services/${row.service_id}/jobs/${row.id}/executions/${row.last_execution_id}`)
+}
+
+function openTrigger(row: JobView) {
   triggerTarget.value = row
   triggerVisible.value = true
 }
 
-async function toggleEnabled(row: ClusterJob, value: boolean) {
+async function toggleEnabled(row: JobView, value: boolean) {
   try {
-    await jobsApi.patch(row.service.id, row.job.id, { enabled: value })
-    row.job.enabled = value
+    await jobsApi.patch(row.service_id, row.id, { enabled: value })
+    row.enabled = value
     ElMessage.success(value ? '已启用' : '已停用')
   } catch (err) {
     toastError(err, '更新失败')
   }
 }
 
-watch([serviceId, keyword, enabled, scheduleState], () => {
-  page.value = 1
+watch([serviceId, enabled, scheduleState, jobStatus], () => queueFetch(true))
+watch(keyword, () => {
+  if (hydrating.value) return
+  if (keywordTimer) window.clearTimeout(keywordTimer)
+  keywordTimer = window.setTimeout(() => queueFetch(true), 300)
+})
+watch([page, limit], () => {
+  if (hydrating.value) return
+  void fetchList()
 })
 
-onMounted(() => {
-  void cluster.refresh()
+onMounted(async () => {
+  hydrate()
+  try {
+    services.value = (await servicesApi.list({ page: 1, limit: 100 })).list
+  } catch {
+    services.value = []
+  }
+  await fetchList()
+  hydrating.value = false
+})
+
+onUnmounted(() => {
+  if (keywordTimer) window.clearTimeout(keywordTimer)
 })
 </script>
 
@@ -218,4 +338,19 @@ onMounted(() => {
 .name { font-weight: 600; }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
 .placeholder { color: var(--jc-text-muted); font-size: 12px; }
+.last-exec {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.last-exec:hover :deep(.jc-status) {
+  text-decoration: underline;
+}
 </style>

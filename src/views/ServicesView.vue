@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { servicesApi } from '@/api'
@@ -227,8 +227,18 @@ async function onDelete(row: Service) {
   }
 }
 
+let keywordTimer: number | undefined
+watch(keyword, () => {
+  if (keywordTimer) window.clearTimeout(keywordTimer)
+  keywordTimer = window.setTimeout(() => reload(), 300)
+})
+
 onMounted(() => {
   void fetchList()
+})
+
+onUnmounted(() => {
+  if (keywordTimer) window.clearTimeout(keywordTimer)
 })
 </script>
 

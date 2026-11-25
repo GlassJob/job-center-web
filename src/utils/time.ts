@@ -34,3 +34,24 @@ export function formatTimeTzLabel(value?: string | null): string {
 export function toRfc3339Utc(date: Date): string {
   return date.toISOString()
 }
+
+/** 相对时间，适合列表扫读；精确时间用 formatTime 放在提示里。 */
+export function formatRelative(value?: string | null, now = Date.now()): string {
+  if (!value) return '—'
+  const time = new Date(value).getTime()
+  if (Number.isNaN(time)) return value
+  const delta = time - now
+  const abs = Math.abs(delta)
+  const future = delta > 0
+  const sec = Math.round(abs / 1000)
+  if (sec < 10) return future ? '即将' : '刚刚'
+  const text =
+    sec < 60
+      ? `${sec} 秒`
+      : sec < 3600
+        ? `${Math.round(sec / 60)} 分钟`
+        : sec < 86400
+          ? `${Math.round(sec / 3600)} 小时`
+          : `${Math.round(sec / 86400)} 天`
+  return future ? `${text}后` : `${text}前`
+}

@@ -16,13 +16,13 @@ const routes: RouteRecordRaw[] = [
         path: 'jobs',
         name: 'jobs',
         component: () => import('@/views/JobsView.vue'),
-        meta: { title: '任务管理', breadcrumb: [{ title: '任务管理' }] },
+        meta: { title: '任务', breadcrumb: [{ title: '任务' }] },
       },
       {
         path: 'instances',
         name: 'instances',
         component: () => import('@/views/InstancesView.vue'),
-        meta: { title: '实例', breadcrumb: [{ title: '实例' }] },
+        meta: { title: '执行器', breadcrumb: [{ title: '执行器' }] },
       },
       {
         path: 'executions',
@@ -34,7 +34,7 @@ const routes: RouteRecordRaw[] = [
         path: 'triggers',
         name: 'triggers',
         component: () => import('@/views/TriggersView.vue'),
-        meta: { title: '调度触点', breadcrumb: [{ title: '调度触点' }] },
+        meta: { title: '触发计划', breadcrumb: [{ title: '触发计划' }] },
       },
       {
         path: 'services',
@@ -52,7 +52,7 @@ const routes: RouteRecordRaw[] = [
         path: 'services/:serviceId/instances/:instanceId',
         name: 'instance-detail',
         component: () => import('@/views/InstanceDetailView.vue'),
-        meta: { title: '实例详情' },
+        meta: { title: '执行器详情' },
       },
       {
         path: 'services/:serviceId/jobs/:jobId',
@@ -70,7 +70,7 @@ const routes: RouteRecordRaw[] = [
         path: 'clients',
         name: 'clients',
         component: () => import('@/views/ClientsView.vue'),
-        meta: { title: '客户端', breadcrumb: [{ title: '客户端' }] },
+        meta: { title: 'API 客户端', breadcrumb: [{ title: 'API 客户端' }] },
       },
       {
         path: 'audits',

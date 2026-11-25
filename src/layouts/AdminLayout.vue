@@ -46,10 +46,10 @@
             <span class="dot" />
             {{ healthLabel }}
           </span>
-          <div class="operator">
+          <button class="operator" type="button" title="连接设置" @click="router.push('/settings')">
             <span class="avatar">{{ operatorInitial }}</span>
             <span class="op-name">{{ settings.displayOperator }}</span>
-          </div>
+          </button>
         </div>
       </header>
       <main class="content">
@@ -90,17 +90,17 @@ const navGroups = [
     title: '调度中心',
     items: [
       { to: '/', label: '概览', icon: Grid },
-      { to: '/jobs', label: '任务管理', icon: List },
-      { to: '/triggers', label: '调度触点', icon: AlarmClock },
+      { to: '/jobs', label: '任务', icon: List },
+      { to: '/triggers', label: '触发计划', icon: AlarmClock },
       { to: '/executions', label: '执行记录', icon: Ticket },
-      { to: '/instances', label: '实例', icon: Cpu },
+      { to: '/instances', label: '执行器', icon: Cpu },
       { to: '/services', label: '服务', icon: OfficeBuilding },
     ],
   },
   {
-    title: '访问',
+    title: '安全',
     items: [
-      { to: '/clients', label: '客户端', icon: Key },
+      { to: '/clients', label: 'API 客户端', icon: Key },
       { to: '/audits', label: '审计', icon: Clock },
     ],
   },
@@ -182,17 +182,17 @@ function syncCrumbs() {
   const path = route.path
   const serviceName = crumbsStore.serviceTitle || '服务'
   const jobName = crumbsStore.jobTitle || '任务'
-  const instanceName = crumbsStore.instanceTitle || '实例'
+  const instanceName = crumbsStore.instanceTitle || '执行器'
   if (path === '/') {
     crumbs.value = [{ title: '概览' }]
     return
   }
   if (path === '/jobs') {
-    crumbs.value = [{ title: '任务管理' }]
+    crumbs.value = [{ title: '任务' }]
     return
   }
   if (path === '/instances') {
-    crumbs.value = [{ title: '实例' }]
+    crumbs.value = [{ title: '执行器' }]
     return
   }
   if (path === '/executions') {
@@ -414,6 +414,12 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   border-radius: 999px;
   background: #f6f5fb;
   border: 1px solid var(--jc-border);
+  font: inherit;
+  cursor: pointer;
+}
+.operator:hover {
+  border-color: var(--jc-primary-mid);
+  background: var(--jc-primary-soft);
 }
 .avatar {
   width: 24px;

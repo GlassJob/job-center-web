@@ -1,7 +1,7 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="客户端" description="管理调用管理接口的 HMAC 客户端、权限范围与密钥轮换。">
-      <el-button type="primary" @click="openCreate">新建客户端</el-button>
+    <PageHeader title="API 客户端" description="管理调用管理接口的 HMAC 客户端、权限范围与密钥轮换。">
+      <el-button type="primary" @click="openCreate">新建 API 客户端</el-button>
     </PageHeader>
 
     <div class="jc-card table-card">

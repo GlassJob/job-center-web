@@ -27,6 +27,8 @@ export interface ServiceDetail extends Service {
   instance_count: number
   online_instance_count?: number
   credential_count: number
+  instance_counts?: OverviewInstanceCounts
+  unhealthy_instances?: OverviewUnhealthyInstance[]
 }
 
 export interface CreateServiceInput {
@@ -86,6 +88,7 @@ export interface JobView {
   created_at: string
   updated_at: string
   schedules?: ScheduleSummary[]
+  recent_executions?: ExecutionView[]
   last_execution_id?: string | null
   last_execution_status?: string
   last_execution_at?: string | null
@@ -375,6 +378,23 @@ export interface OverviewExecutionToday {
   canceled: number
 }
 
+export interface OverviewExecutionDay {
+  date: string
+  total: number
+  success: number
+  failed: number
+}
+
+export interface OverviewUnhealthyInstance {
+  id: string
+  instance_key: string
+  status: string
+  last_heartbeat_at?: string | null
+  service_id: string
+  service_code: string
+  service_name: string
+}
+
 export interface OverviewUpcomingItem {
   schedule_id: string
   schedule_code: string
@@ -410,8 +430,11 @@ export interface Overview {
   enabled_job_count: number
   instance_counts: OverviewInstanceCounts
   execution_today: OverviewExecutionToday
+  execution_days?: OverviewExecutionDay[]
   upcoming: OverviewUpcomingItem[]
   recent_failed: OverviewFailedItem[]
+  unhealthy_instances?: OverviewUnhealthyInstance[]
+  scheduler?: SchedulerStatus
 }
 
 export interface SchedulerLoopStatus {

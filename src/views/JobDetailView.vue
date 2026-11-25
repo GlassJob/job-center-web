@@ -62,9 +62,9 @@
             <div class="side">
               <div class="jc-card info">
                 <h3 class="jc-section-title">调度摘要</h3>
-                <el-empty v-if="!schedules.length" description="还没有调度" />
+                <el-empty v-if="!(job.schedules || []).length" description="还没有调度" />
                 <div v-else class="sched-list">
-                  <div v-for="item in schedules" :key="item.id" class="sched">
+                  <div v-for="item in job.schedules" :key="item.id" class="sched">
                     <div class="sched-top">
                       <strong>{{ item.name }}</strong>
                       <StatusTag :status="item.enabled ? 'ACTIVE' : 'DISABLED'" :label="item.enabled ? '运行中' : '已停用'" />
@@ -77,9 +77,22 @@
                 <el-button style="margin-top: 10px" @click="tab = 'schedules'">管理调度</el-button>
               </div>
               <div class="jc-card info">
-                <h3 class="jc-section-title">最近执行</h3>
-                <p class="reserved-hint">执行列表接口就绪后，这里会显示最近若干次运行状态、耗时和日志入口。</p>
-                <el-button type="primary" plain @click="tab = 'executions'">手动触发 / 按 ID 查看</el-button>
+                <div class="card-head">
+                  <h3 class="jc-section-title">最近执行</h3>
+                  <el-button link type="primary" @click="tab = 'executions'">全部</el-button>
+                </div>
+                <el-empty v-if="!(job.recent_executions || []).length" description="还没有执行记录" :image-size="64" />
+                <button
+                  v-for="item in job.recent_executions || []"
+                  :key="item.id"
+                  type="button"
+                  class="recent-row"
+                  @click="goExecution(item.id)"
+                >
+                  <StatusTag :status="item.status" />
+                  <TimeText :value="item.finished_at || item.started_at || item.created_at" />
+                  <span class="recent-note">{{ item.error_message || item.result_summary || enumLabel(item.trigger_type, TRIGGER_TYPE_LABELS) }}</span>
+                </button>
               </div>
               <div class="jc-card info">
                 <h3 class="jc-section-title">参数结构</h3>
@@ -146,17 +159,18 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { List } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { jobsApi, schedulesApi, servicesApi } from '@/api'
-import type { JobView, ScheduleView } from '@/api/types'
+import { jobsApi } from '@/api'
+import type { JobView } from '@/api/types'
 import { confirmDelete, toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { formatTimeTzLabel } from '@/utils/time'
-import { IDEMPOTENCY_MODE_LABELS, enumLabel } from '@/utils/labels'
+import { IDEMPOTENCY_MODE_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { useCrumbsStore } from '@/stores/crumbs'
 import EntityHeader from '@/components/EntityHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import JobSchedulesPanel from '@/views/panels/JobSchedulesPanel.vue'
 import JobStatesPanel from '@/views/panels/JobStatesPanel.vue'
+import TimeText from '@/components/TimeText.vue'
 import JobExecutionsPanel from '@/views/panels/JobExecutionsPanel.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
 
@@ -169,7 +183,6 @@ const job = ref<JobView | null>(null)
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const triggerVisible = ref(false)
-const schedules = ref<ScheduleView[]>([])
 const editForm = reactive({
   name: '',
   description: '',
@@ -184,24 +197,18 @@ const jobId = computed(() => route.params.jobId as string)
 async function load() {
   loading.value = true
   try {
-    try {
-      const service = await servicesApi.get(serviceId.value)
-      crumbs.setServiceTitle(service.name || service.code)
-    } catch {
-      crumbs.setServiceTitle('服务')
-    }
     job.value = await jobsApi.get(serviceId.value, jobId.value)
+    crumbs.setServiceTitle(job.value.service_name || job.value.service_code || '服务')
     crumbs.setJobTitle(job.value.name || job.value.code)
-    try {
-      schedules.value = (await schedulesApi.list(serviceId.value, jobId.value, { page: 1, limit: 20 })).list
-    } catch {
-      schedules.value = []
-    }
   } catch (err) {
     toastError(err, '加载任务失败')
   } finally {
     loading.value = false
   }
+}
+
+function goExecution(executionId: string) {
+  void router.push(`/services/${serviceId.value}/jobs/${jobId.value}/executions/${executionId}`)
 }
 
 function openEdit() {
@@ -284,7 +291,39 @@ onMounted(() => {
 .side { display: flex; flex-direction: column; gap: 16px; }
 .sched-list { display: flex; flex-direction: column; gap: 12px; }
 .sched-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.reserved-hint { margin: 0 0 10px; color: var(--jc-text-secondary); font-size: 13px; }
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card-head .jc-section-title { margin: 0 0 12px; }
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--jc-border);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.recent-row:hover {
+  border-color: var(--jc-primary-mid);
+  background: var(--jc-primary-soft);
+}
+.recent-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--jc-text-secondary);
+  font-size: 12px;
+}
 .caps { display: flex; flex-wrap: wrap; gap: 6px; }
 .sep { margin: 0 8px; color: var(--jc-text-muted); }
 </style>

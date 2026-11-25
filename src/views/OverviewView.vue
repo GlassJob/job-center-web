@@ -1,8 +1,11 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="运行概览" description="先看集群是否健康、有哪些调度即将触发，再进入任务管理做日常操作。">
-      <el-button @click="reload">刷新</el-button>
-      <el-button type="primary" @click="$router.push('/jobs')">任务管理</el-button>
+    <PageHeader title="运行概览" description="先看集群是否健康、有哪些调度即将触发，再进入任务做日常操作。">
+      <el-button :type="autoRefresh ? 'primary' : 'default'" plain @click="autoRefresh = !autoRefresh">
+        {{ autoRefresh ? '自动刷新中' : '自动刷新' }}
+      </el-button>
+      <el-button @click="reload()">刷新</el-button>
+      <el-button type="primary" @click="$router.push('/jobs')">任务</el-button>
     </PageHeader>
 
     <el-alert
@@ -11,9 +14,10 @@
       show-icon
       :closable="false"
       title="尚未配置管理端凭证"
-      description="请先到「连接设置」填写客户端 ID 和密钥。健康检查无需签名，但任务与实例数据需要 HMAC。"
-      style="border-radius: 10px"
-    />
+    >
+      <span>健康检查无需签名，任务与实例数据需要 HMAC。</span>
+      <el-button link type="primary" @click="$router.push('/settings')">去连接设置</el-button>
+    </el-alert>
 
     <div class="stat-grid">
       <button class="stat jc-card" type="button" @click="$router.push('/services')">
@@ -32,22 +36,22 @@
           <span class="stat-sub">启用 {{ overview?.enabled_job_count ?? '—' }} 个</span>
         </span>
       </button>
-      <button class="stat jc-card" type="button" @click="$router.push('/instances')">
+      <button class="stat jc-card" type="button" @click="$router.push({ path: '/instances', query: { health: 'online' } })">
         <span class="stat-icon tone-green"><el-icon><Cpu /></el-icon></span>
         <span class="stat-body">
-          <span class="stat-label">在线实例</span>
+          <span class="stat-label">在线执行器</span>
           <span class="stat-value" :class="{ ok: (overview?.instance_counts.ONLINE || 0) > 0 }">
             {{ dash(overview?.instance_counts.ONLINE) }}
           </span>
-          <span class="stat-sub">共 {{ instanceTotal }} 个实例</span>
+          <span class="stat-sub">共 {{ instanceTotal }} 个执行器</span>
         </span>
       </button>
-      <button class="stat jc-card" type="button" @click="$router.push('/instances')">
+      <button class="stat jc-card" type="button" @click="$router.push({ path: '/instances', query: { health: 'unhealthy' } })">
         <span class="stat-icon" :class="unhealthyCount > 0 ? 'tone-red' : 'tone-muted'">
           <el-icon><WarningFilled /></el-icon>
         </span>
         <span class="stat-body">
-          <span class="stat-label">异常实例</span>
+          <span class="stat-label">异常执行器</span>
           <span class="stat-value" :class="{ bad: unhealthyCount > 0 }">
             {{ dash(unhealthyCount) }}
           </span>
@@ -85,6 +89,14 @@
       </div>
     </div>
 
+    <div v-if="overview?.execution_days?.length" class="day-strip jc-card">
+      <div v-for="day in overview.execution_days" :key="day.date" class="day">
+        <div class="stat-label">{{ day.date.slice(5) }}</div>
+        <div class="day-total">{{ day.total }}</div>
+        <div class="stat-sub"><span class="ok">{{ day.success }}</span> / <span :class="{ bad: day.failed > 0 }">{{ day.failed }}</span></div>
+      </div>
+    </div>
+
     <div class="jc-card list-card scheduler-card">
       <div class="list-head">
         <div>
@@ -99,7 +111,7 @@
           </div>
         </div>
         <div class="scheduler-actions">
-          <el-button link type="primary" @click="$router.push('/triggers')">触点列表</el-button>
+          <el-button link type="primary" @click="$router.push('/triggers')">触发计划</el-button>
           <el-button link type="warning" :loading="regenLoading" @click="onRegenerateAll">全平台重生</el-button>
         </div>
       </div>
@@ -128,7 +140,7 @@
         <div class="list-head">
           <h3>即将触发</h3>
           <el-button link type="primary" @click="$router.push({ path: '/triggers', query: { status: 'PENDING' } })">
-            全部触点
+            全部计划
           </el-button>
         </div>
         <el-empty v-if="!loading && !(overview?.upcoming.length)" description="没有已启用且带下次触发时间的调度" />
@@ -145,27 +157,27 @@
           <el-table-column label="Cron" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">{{ row.cron_expression || '—' }}</template>
           </el-table-column>
-          <el-table-column label="下次触发" width="180">
-            <template #default="{ row }">{{ formatTime(row.next_fire_at) }}</template>
+          <el-table-column label="下次触发" width="140">
+            <template #default="{ row }"><TimeText :value="row.next_fire_at" /></template>
           </el-table-column>
         </el-table>
       </div>
 
       <div class="jc-card list-card">
         <div class="list-head">
-          <h3>异常实例</h3>
-          <el-button link type="primary" @click="$router.push('/instances')">全部实例</el-button>
+          <h3>异常执行器</h3>
+          <el-button link type="primary" @click="$router.push({ path: '/instances', query: { health: 'unhealthy' } })">全部执行器</el-button>
         </div>
-        <el-empty v-if="!cluster.loading && cluster.unhealthyInstances.length === 0" description="当前没有非在线实例" />
-        <el-table v-else :data="cluster.unhealthyInstances.slice(0, 8)" @row-click="goInstance">
-          <el-table-column label="实例" min-width="140">
-            <template #default="{ row }">{{ row.instance.instance_key || row.instance.id }}</template>
+        <el-empty v-if="!loading && !(overview?.unhealthy_instances || []).length" description="当前没有非在线执行器" />
+        <el-table v-else :data="overview?.unhealthy_instances || []" @row-click="goInstance">
+          <el-table-column label="执行器" min-width="140">
+            <template #default="{ row }">{{ row.instance_key || row.id }}</template>
           </el-table-column>
           <el-table-column label="服务" min-width="110">
-            <template #default="{ row }">{{ row.service.name }}</template>
+            <template #default="{ row }">{{ row.service_name }}</template>
           </el-table-column>
           <el-table-column label="状态" width="110">
-            <template #default="{ row }"><StatusTag :status="row.instance.status" /></template>
+            <template #default="{ row }"><StatusTag :status="row.status" /></template>
           </el-table-column>
         </el-table>
       </div>
@@ -174,7 +186,9 @@
     <div class="jc-card list-card">
       <div class="list-head">
         <h3>最近失败</h3>
-        <el-button link type="primary" @click="$router.push('/executions')">执行记录</el-button>
+        <el-button link type="primary" @click="$router.push({ path: '/executions', query: { status: 'FAILED' } })">
+          失败记录
+        </el-button>
       </div>
       <el-empty v-if="!loading && !(overview?.recent_failed.length)" description="最近没有失败执行" />
       <el-table v-else :data="overview?.recent_failed || []" @row-click="goFailed">
@@ -193,8 +207,8 @@
         <el-table-column label="错误" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.error_code || row.error_message || '—' }}</template>
         </el-table-column>
-        <el-table-column label="结束时间" width="180">
-          <template #default="{ row }">{{ formatTime(row.finished_at) }}</template>
+        <el-table-column label="结束时间" width="120">
+          <template #default="{ row }"><TimeText :value="row.finished_at" /></template>
         </el-table-column>
       </el-table>
     </div>
@@ -202,29 +216,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Cpu, List, OfficeBuilding, WarningFilled } from '@element-plus/icons-vue'
 import { healthApi, overviewApi, schedulerApi } from '@/api'
-import type { Overview, OverviewFailedItem, OverviewUpcomingItem, SchedulerStatus } from '@/api/types'
-import { useClusterStore } from '@/stores/cluster'
+import type { Overview, OverviewFailedItem, OverviewUnhealthyInstance, OverviewUpcomingItem } from '@/api/types'
 import { useSettingsStore } from '@/stores/settings'
 import { toastError } from '@/utils/feedback'
 import { schedulerPhaseMeta } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import TimeText from '@/components/TimeText.vue'
 
 const settings = useSettingsStore()
-const cluster = useClusterStore()
 const router = useRouter()
 const liveOk = ref<boolean | null>(null)
 const readyOk = ref<boolean | null>(null)
 const overview = ref<Overview | null>(null)
-const scheduler = ref<SchedulerStatus | null>(null)
+const scheduler = computed(() => overview.value?.scheduler)
 const loading = ref(false)
 const regenLoading = ref(false)
+const autoRefresh = ref(true)
+let refreshTimer: number | undefined
 
 const loopItems = computed(() => {
   const s = scheduler.value
@@ -273,8 +288,8 @@ function goUpcoming(row: OverviewUpcomingItem) {
   void router.push(`/services/${row.service_id}/jobs/${row.job_id}`)
 }
 
-function goInstance(row: { instance: { id: string }; service: { id: string } }) {
-  void router.push(`/services/${row.service.id}/instances/${row.instance.id}`)
+function goInstance(row: OverviewUnhealthyInstance) {
+  void router.push(`/services/${row.service_id}/instances/${row.id}`)
 }
 
 function goFailed(row: OverviewFailedItem) {
@@ -303,8 +318,8 @@ async function onRegenerateAll() {
   }
 }
 
-async function reload() {
-  loading.value = true
+async function reload(silent = false) {
+  if (!silent) loading.value = true
   try {
     liveOk.value = (await healthApi.live()).status === 'ok'
   } catch {
@@ -319,21 +334,31 @@ async function reload() {
     try {
       overview.value = await overviewApi.get()
     } catch (err) {
-      toastError(err, '加载概览失败')
+      if (!silent) toastError(err, '加载概览失败')
     }
-    try {
-      scheduler.value = await schedulerApi.get()
-    } catch (err) {
-      scheduler.value = null
-      toastError(err, '加载调度状态失败')
-    }
-    await cluster.refresh(true)
   }
-  loading.value = false
+  if (!silent) loading.value = false
 }
+
+function stopAutoRefresh() {
+  if (refreshTimer) window.clearInterval(refreshTimer)
+  refreshTimer = undefined
+}
+
+watch(autoRefresh, (on) => {
+  stopAutoRefresh()
+  if (!on) return
+  refreshTimer = window.setInterval(() => {
+    void reload(true)
+  }, 20000)
+}, { immediate: true })
 
 onMounted(() => {
   void reload()
+})
+
+onUnmounted(() => {
+  stopAutoRefresh()
 })
 </script>
 
@@ -417,6 +442,26 @@ onMounted(() => {
   margin-top: 4px;
   color: var(--jc-text-secondary);
   font-size: 12px;
+}
+.day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 8px 6px;
+}
+.day {
+  padding: 8px 10px 10px;
+}
+.day + .day { border-left: 1px solid var(--jc-border); }
+.day-total {
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1100px) {
+  .day-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .day:nth-child(5) { border-left: 0; }
+  .day:nth-child(n + 5) { border-top: 1px solid var(--jc-border); }
 }
 .metric-strip {
   display: grid;

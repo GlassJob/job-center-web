@@ -1,6 +1,6 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="调度触点" description="查看预生成的 schedule_triggers，并可对单排班或全平台先删再插重生。">
+    <PageHeader title="触发计划" description="查看预生成的开火时间，并可对单排班或全平台先删再插重生。">
       <el-button :loading="loading" @click="reload">刷新</el-button>
       <el-button type="warning" :loading="regenAllLoading" @click="onRegenerateAll">全平台重生</el-button>
     </PageHeader>
@@ -29,7 +29,15 @@
           v-model="scheduleId"
           clearable
           placeholder="排班 ID"
-          style="width: 220px"
+          style="width: 200px"
+          @keyup.enter="onFilter"
+          @clear="onFilter"
+        />
+        <el-input
+          v-model="jobId"
+          clearable
+          placeholder="任务 ID"
+          style="width: 200px"
           @keyup.enter="onFilter"
           @clear="onFilter"
         />
@@ -45,7 +53,7 @@
         <span class="jc-muted">共 {{ total }} 条</span>
       </div>
 
-      <el-table v-loading="loading" :data="list">
+      <el-table v-loading="loading" :data="list" @row-click="goJob">
         <el-table-column label="开火时间" width="180">
           <template #default="{ row }">{{ formatTime(row.fire_at) }}</template>
         </el-table-column>
@@ -73,7 +81,7 @@
               v-if="row.execution_id && row.service_id && row.job_id"
               link
               type="primary"
-              @click="goExecution(row)"
+              @click.stop="goExecution(row)"
             >
               {{ row.execution_id.slice(0, 8) }}…
             </el-button>
@@ -89,7 +97,7 @@
               v-if="row.service_id && row.job_id"
               link
               type="primary"
-              @click="goJob(row)"
+              @click.stop="goJob(row)"
             >
               任务
             </el-button>
@@ -98,7 +106,7 @@
               link
               type="warning"
               :loading="regenOneId === row.schedule_id"
-              @click="onRegenerateOne(row)"
+              @click.stop="onRegenerateOne(row)"
             >
               重生
             </el-button>
@@ -148,6 +156,7 @@ const limit = ref(20)
 const serviceId = ref('')
 const status = ref('')
 const scheduleId = ref('')
+const jobId = ref('')
 const range = ref<[string, string] | null>(null)
 const services = ref<ServiceDetail[]>([])
 
@@ -155,6 +164,21 @@ function applyQuery() {
   if (typeof route.query.schedule_id === 'string') scheduleId.value = route.query.schedule_id
   if (typeof route.query.service_id === 'string') serviceId.value = route.query.service_id
   if (typeof route.query.status === 'string') status.value = route.query.status
+  if (typeof route.query.job_id === 'string') jobId.value = route.query.job_id
+}
+
+function writeQuery() {
+  const query: Record<string, string> = {}
+  if (serviceId.value) query.service_id = serviceId.value
+  if (status.value) query.status = status.value
+  const schedule = scheduleId.value.trim()
+  if (schedule) query.schedule_id = schedule
+  const job = jobId.value.trim()
+  if (job) query.job_id = job
+  const current = route.query
+  const keys = ['service_id', 'status', 'schedule_id', 'job_id'] as const
+  const same = keys.every((key) => (typeof current[key] === 'string' ? current[key] : '') === (query[key] || ''))
+  if (!same) void router.replace({ query })
 }
 
 function goJob(row: ScheduleTriggerView) {
@@ -174,12 +198,14 @@ function onFilter() {
 
 async function fetchList() {
   loading.value = true
+  writeQuery()
   try {
     const res = await triggersApi.list({
       page: page.value,
       limit: limit.value,
       service_id: serviceId.value || undefined,
       schedule_id: scheduleId.value.trim() || undefined,
+      job_id: jobId.value.trim() || undefined,
       status: status.value || undefined,
       fire_from: range.value?.[0] || undefined,
       fire_to: range.value?.[1] || undefined,
@@ -187,7 +213,7 @@ async function fetchList() {
     list.value = res.list
     total.value = res.total
   } catch (err) {
-    toastError(err, '加载触点失败')
+    toastError(err, '加载触发计划失败')
   } finally {
     loading.value = false
   }
@@ -243,8 +269,20 @@ async function onRegenerateOne(row: ScheduleTriggerView) {
 }
 
 watch(
-  () => route.query,
+  () => route.fullPath,
   () => {
+    const currentJob = typeof route.query.job_id === 'string' ? route.query.job_id : ''
+    const currentSchedule = typeof route.query.schedule_id === 'string' ? route.query.schedule_id : ''
+    const currentService = typeof route.query.service_id === 'string' ? route.query.service_id : ''
+    const currentStatus = typeof route.query.status === 'string' ? route.query.status : ''
+    if (
+      currentJob === jobId.value.trim() &&
+      currentSchedule === scheduleId.value.trim() &&
+      currentService === serviceId.value &&
+      currentStatus === status.value
+    ) {
+      return
+    }
     applyQuery()
     void fetchList()
   },

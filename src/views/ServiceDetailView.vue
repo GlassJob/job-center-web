@@ -32,17 +32,22 @@
               </div>
               <div class="count jc-card" @click="tab = 'instances'">
                 <div class="n">{{ service.instance_count }}</div>
-                <div class="l">实例</div>
+                <div class="l">执行器</div>
               </div>
             </div>
             <div class="jc-card info">
-              <h3 class="jc-section-title">实例健康</h3>
-              <p class="reserved-hint">在线 {{ onlineInstances }} / 共 {{ instances.length || service.instance_count || 0 }}</p>
+              <h3 class="jc-section-title">执行器健康</h3>
+              <p class="reserved-hint">在线 {{ service.online_instance_count ?? service.instance_counts?.ONLINE ?? 0 }} / 共 {{ service.instance_count || 0 }}</p>
               <div class="inst-pills">
-                <StatusTag v-for="item in instancePreview" :key="item.id" :status="item.status" :label="item.instance_key || item.status" />
-                <span v-if="!instancePreview.length" class="jc-muted">暂无实例</span>
+                <StatusTag
+                  v-for="item in service.unhealthy_instances || []"
+                  :key="item.id"
+                  :status="item.status"
+                  :label="item.instance_key || item.status"
+                />
+                <span v-if="!(service.unhealthy_instances || []).length" class="jc-muted">没有非在线执行器</span>
               </div>
-              <el-button style="margin-top: 10px" @click="tab = 'instances'">查看实例</el-button>
+              <el-button style="margin-top: 10px" @click="tab = 'instances'">查看执行器</el-button>
             </div>
             <div class="jc-card info">
               <h3 class="jc-section-title">最近执行</h3>
@@ -71,7 +76,7 @@
         <el-tab-pane label="凭据" name="credentials">
           <ServiceCredentialsPanel v-if="tab === 'credentials'" :service-id="service.id" />
         </el-tab-pane>
-        <el-tab-pane label="实例" name="instances">
+        <el-tab-pane label="执行器" name="instances">
           <ServiceInstancesPanel v-if="tab === 'instances'" :service-id="service.id" />
         </el-tab-pane>
       </el-tabs>
@@ -101,12 +106,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { instancesApi, servicesApi } from '@/api'
-import type { InstanceView, ServiceDetail } from '@/api/types'
+import { servicesApi } from '@/api'
+import type { ServiceDetail } from '@/api/types'
 import { confirmDelete, toastError } from '@/utils/feedback'
 import { formatTimeTzLabel } from '@/utils/time'
 import { useCrumbsStore } from '@/stores/crumbs'
@@ -122,25 +127,17 @@ const crumbs = useCrumbsStore()
 const loading = ref(false)
 const saving = ref(false)
 const service = ref<ServiceDetail | null>(null)
-const instances = ref<InstanceView[]>([])
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const editForm = reactive({ name: '', description: '', status: 'ACTIVE' })
 
 const serviceId = () => route.params.serviceId as string
-const onlineInstances = computed(() => instances.value.filter((item) => item.status === 'ONLINE').length)
-const instancePreview = computed(() => instances.value.slice(0, 6))
 
 async function load() {
   loading.value = true
   try {
     service.value = await servicesApi.get(serviceId())
     crumbs.setServiceTitle(service.value.name || service.value.code)
-    try {
-      instances.value = (await instancesApi.list(serviceId(), { page: 1, limit: 50 })).list
-    } catch {
-      instances.value = []
-    }
   } catch (err) {
     toastError(err, '加载服务失败')
   } finally {
