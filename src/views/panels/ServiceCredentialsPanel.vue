@@ -16,7 +16,13 @@
       <el-table-column label="状态" width="110">
         <template #default="{ row }"><StatusTag :status="row.status" /></template>
       </el-table-column>
-      <el-table-column label="密钥提示" min-width="120">
+      <el-table-column label="范围" min-width="200">
+        <template #default="{ row }">
+          <div>{{ scopeText(row.allowed_job_codes, '全部任务') }}</div>
+          <div class="jc-muted">{{ scopeText(row.allowed_ips, '不限 IP') }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="密钥尾号" width="110">
         <template #default="{ row }"><span class="jc-code">{{ row.secret_hint || '—' }}</span></template>
       </el-table-column>
       <el-table-column label="过期时间" width="180">
@@ -51,38 +57,55 @@
         <el-form-item label="名称" required>
           <el-input v-model="form.name" />
         </el-form-item>
-        <el-form-item label="允许的任务编码">
-          <el-select
-            v-model="form.jobCodes"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            placeholder="留空表示不限制"
-            style="width: 100%"
-          />
-          <el-checkbox v-if="editing" v-model="form.clearJobs">清空任务编码限制</el-checkbox>
+        <el-form-item label="任务范围">
+          <div class="tag-editor">
+            <el-tag
+              v-for="code in form.jobCodes"
+              :key="code"
+              closable
+              @close="form.jobCodes = form.jobCodes.filter((item) => item !== code)"
+            >{{ code }}</el-tag>
+            <el-input
+              v-model="jobDraft"
+              placeholder="输入编码或 demo.* 后回车"
+              @keydown.enter.prevent="addJob"
+            />
+          </div>
+          <div v-if="jobSuggestions.length" class="suggest">
+            <button
+              v-for="code in jobSuggestions"
+              :key="code"
+              type="button"
+              class="jc-chip"
+              @click="addJobCode(code)"
+            >{{ code }}</button>
+          </div>
+          <p class="hint">留空表示本服务的全部任务。可以填完整编码，也可以填 demo.* 这类前缀。</p>
         </el-form-item>
-        <el-form-item label="允许的 IP">
-          <el-select
-            v-model="form.ips"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            placeholder="留空表示不限制"
-            style="width: 100%"
-          />
-          <el-checkbox v-if="editing" v-model="form.clearIps">清空 IP 限制</el-checkbox>
+        <el-form-item label="IP 范围">
+          <div class="tag-editor">
+            <el-tag
+              v-for="ip in form.ips"
+              :key="ip"
+              closable
+              @close="form.ips = form.ips.filter((item) => item !== ip)"
+            >{{ ip }}</el-tag>
+            <el-input
+              v-model="ipDraft"
+              placeholder="输入 IP 或 CIDR 后回车"
+              @keydown.enter.prevent="addIp"
+            />
+          </div>
+          <p class="hint">留空不限制来源。执行器建立 WebSocket 时会按这里校验。</p>
         </el-form-item>
         <el-form-item label="过期时间">
           <el-date-picker
             v-model="form.expiresAt"
             type="datetime"
-            placeholder="可选，按本地时区选择，提交为 UTC"
+            clearable
+            placeholder="不设置则长期有效"
             style="width: 100%"
           />
-          <el-checkbox v-if="editing" v-model="form.clearExpires">清除过期时间</el-checkbox>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -104,9 +127,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { credentialsApi } from '@/api'
+import { credentialsApi, jobsApi } from '@/api'
 import type { CredentialCreated, CredentialView, PatchCredentialInput } from '@/api/types'
 import { confirmAction, confirmDelete, toastError } from '@/utils/feedback'
 import { formatTime, toRfc3339Utc } from '@/utils/time'
@@ -134,10 +157,10 @@ const form = reactive({
   jobCodes: [] as string[],
   ips: [] as string[],
   expiresAt: null as Date | string | null,
-  clearJobs: false,
-  clearIps: false,
-  clearExpires: false,
 })
+const jobDraft = ref('')
+const ipDraft = ref('')
+const jobOptions = ref<string[]>([])
 
 const secretVisible = ref(false)
 const secretTitle = ref('请保存一次性密钥')
@@ -183,16 +206,56 @@ function reload() {
   void fetchList()
 }
 
+function scopeText(values: string[] | null | undefined, emptyLabel: string) {
+  if (!values?.length) return emptyLabel
+  return values.join('、')
+}
+
+function pushTag(list: string[], raw: string) {
+  const value = raw.trim()
+  if (!value || list.includes(value)) return
+  list.push(value)
+}
+
+function addJob() {
+  pushTag(form.jobCodes, jobDraft.value)
+  jobDraft.value = ''
+}
+
+function addJobCode(code: string) {
+  pushTag(form.jobCodes, code)
+}
+
+function addIp() {
+  pushTag(form.ips, ipDraft.value)
+  ipDraft.value = ''
+}
+
+const jobSuggestions = computed(() => jobOptions.value.filter((code) => !form.jobCodes.includes(code)).slice(0, 8))
+
+async function loadJobOptions() {
+  try {
+    const res = await jobsApi.list(props.serviceId, { page: 1, limit: 100 })
+    jobOptions.value = res.list.map((item) => item.code).filter(Boolean)
+  } catch {
+    jobOptions.value = []
+  }
+}
+
+function resetDrafts() {
+  jobDraft.value = ''
+  ipDraft.value = ''
+}
+
 function openCreate() {
   editing.value = null
   form.name = ''
   form.jobCodes = []
   form.ips = []
   form.expiresAt = null
-  form.clearJobs = false
-  form.clearIps = false
-  form.clearExpires = false
+  resetDrafts()
   visible.value = true
+  void loadJobOptions()
 }
 
 function openEdit(row: CredentialView) {
@@ -201,10 +264,9 @@ function openEdit(row: CredentialView) {
   form.jobCodes = [...(row.allowed_job_codes || [])]
   form.ips = [...(row.allowed_ips || [])]
   form.expiresAt = row.expires_at ? new Date(row.expires_at) : null
-  form.clearJobs = false
-  form.clearIps = false
-  form.clearExpires = false
+  resetDrafts()
   visible.value = true
+  void loadJobOptions()
 }
 
 async function onSubmit() {
@@ -214,14 +276,16 @@ async function onSubmit() {
   }
   saving.value = true
   try {
+    addJob()
+    addIp()
     if (editing.value) {
       const body: PatchCredentialInput = { name: form.name.trim() }
-      if (form.clearJobs) body.clear_allowed_job_codes = true
-      else body.allowed_job_codes = form.jobCodes
-      if (form.clearIps) body.clear_allowed_ips = true
-      else body.allowed_ips = form.ips
-      if (form.clearExpires) body.clear_expires_at = true
-      else if (form.expiresAt) body.expires_at = toUtc(form.expiresAt)
+      if (form.jobCodes.length) body.allowed_job_codes = [...form.jobCodes]
+      else body.clear_allowed_job_codes = true
+      if (form.ips.length) body.allowed_ips = [...form.ips]
+      else body.clear_allowed_ips = true
+      if (form.expiresAt) body.expires_at = toUtc(form.expiresAt)
+      else body.clear_expires_at = true
       await credentialsApi.patch(props.serviceId, editing.value.id, body)
       ElMessage.success('已更新')
     } else {
@@ -276,4 +340,21 @@ onMounted(() => {
 
 <style scoped>
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
+.tag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--jc-border);
+  border-radius: 8px;
+  background: #fff;
+}
+.tag-editor .el-input { flex: 1; min-width: 180px; }
+.tag-editor :deep(.el-input__wrapper) {
+  box-shadow: none !important;
+  background: transparent;
+}
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hint { margin: 6px 0 0; color: var(--jc-text-secondary); font-size: 12px; line-height: 1.5; }
 </style>
