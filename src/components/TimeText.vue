@@ -33,6 +33,7 @@ onUnmounted(() => {
 <style scoped>
 .jc-time {
   cursor: default;
+  white-space: nowrap;
   border-bottom: 1px dashed transparent;
 }
 .jc-time:hover {

@@ -21,27 +21,28 @@
       <el-tabs v-model="tab" class="entity-tabs">
         <el-tab-pane label="概览" name="overview">
           <div class="overview">
-            <div class="jc-card info">
+            <div class="jc-card info basics">
               <h3 class="jc-section-title">基本信息</h3>
               <dl class="jc-kv">
                 <dt>任务 ID</dt>
                 <dd class="jc-code">{{ job.id }}</dd>
-                <dt>服务 ID</dt>
-                <dd class="jc-code">{{ job.service_id }}</dd>
-                <dt>状态 / 启用</dt>
+                <dt>所属服务</dt>
                 <dd>
-                  <StatusTag :status="job.status" />
-                  <span class="sep">·</span>
-                  {{ job.enabled ? '启用' : '停用' }}
+                  <router-link :to="`/services/${job.service_id}`">{{ job.service_name || job.service_code || '服务' }}</router-link>
+                  <div v-if="job.service_code" class="jc-code">{{ job.service_code }}</div>
                 </dd>
+                <dt>注册状态</dt>
+                <dd><StatusTag :status="job.status" :label="jobStatusLabel(job.status)" /></dd>
+                <dt>是否启用</dt>
+                <dd>{{ job.enabled ? '已启用' : '未启用' }}</dd>
                 <dt>处理器</dt>
-                <dd>{{ job.handler || '—' }} {{ job.handler_version ? `@${job.handler_version}` : '' }}</dd>
+                <dd>{{ job.handler || '—' }}<template v-if="job.handler_version"> @{{ job.handler_version }}</template></dd>
                 <dt>语言</dt>
                 <dd>{{ job.language || '—' }}</dd>
                 <dt>默认超时</dt>
                 <dd>{{ job.default_timeout_seconds }} 秒</dd>
-                <dt>幂等模式</dt>
-                <dd>{{ enumLabel(job.idempotency_mode, IDEMPOTENCY_MODE_LABELS) }} / 已验证：{{ job.idempotency_verified ? '是' : '否' }}</dd>
+                <dt>幂等</dt>
+                <dd>{{ enumLabel(job.idempotency_mode, IDEMPOTENCY_MODE_LABELS) }} · {{ job.idempotency_verified ? '已验证' : '未验证' }}</dd>
                 <dt>能力</dt>
                 <dd class="caps">
                   <el-tag size="small" :type="job.supports_cancel ? 'primary' : 'info'" effect="plain">取消</el-tag>
@@ -55,28 +56,36 @@
                 <dd>{{ formatTimeTzLabel(job.first_registered_at) }}</dd>
                 <dt>最近注册</dt>
                 <dd>{{ formatTimeTzLabel(job.last_registered_at) }}</dd>
-                <dt>创建 / 更新</dt>
-                <dd>{{ formatTimeTzLabel(job.created_at) }} / {{ formatTimeTzLabel(job.updated_at) }}</dd>
+                <dt>创建时间</dt>
+                <dd>{{ formatTimeTzLabel(job.created_at) }}</dd>
+                <dt>更新时间</dt>
+                <dd>{{ formatTimeTzLabel(job.updated_at) }}</dd>
               </dl>
             </div>
-            <div class="side">
-              <div class="jc-card info">
-                <h3 class="jc-section-title">调度摘要</h3>
-                <el-empty v-if="!(job.schedules || []).length" description="还没有调度" />
-                <div v-else class="sched-list">
-                  <div v-for="item in job.schedules" :key="item.id" class="sched">
-                    <div class="sched-top">
-                      <strong>{{ item.name }}</strong>
-                      <StatusTag :status="item.enabled ? 'ACTIVE' : 'DISABLED'" :label="item.enabled ? '运行中' : '已停用'" />
+            <div class="lower">
+              <div class="rail">
+                <div class="jc-card info">
+                  <h3 class="jc-section-title">调度摘要</h3>
+                  <el-empty v-if="!(job.schedules || []).length" description="还没有调度" :image-size="64" />
+                  <div v-else class="sched-list">
+                    <div v-for="item in job.schedules" :key="item.id" class="sched">
+                      <div class="sched-top">
+                        <strong>{{ item.name }}</strong>
+                        <StatusTag :status="item.enabled ? 'ACTIVE' : 'DISABLED'" :label="item.enabled ? '运行中' : '已停用'" />
+                      </div>
+                      <div class="jc-code">{{ item.cron_expression || '手动 / API' }}</div>
+                      <div class="jc-muted">下次：{{ formatTimeTzLabel(item.next_fire_at) }}</div>
+                      <div class="jc-muted">上次：{{ formatTimeTzLabel(item.last_fire_at) }}</div>
                     </div>
-                    <div class="jc-code">{{ item.cron_expression || '手动 / API' }}</div>
-                    <div class="jc-muted">下次：{{ formatTimeTzLabel(item.next_fire_at) }}</div>
-                    <div class="jc-muted">上次：{{ formatTimeTzLabel(item.last_fire_at) }}</div>
                   </div>
+                  <el-button style="margin-top: 10px" @click="tab = 'schedules'">管理调度</el-button>
                 </div>
-                <el-button style="margin-top: 10px" @click="tab = 'schedules'">管理调度</el-button>
+                <div class="jc-card info">
+                  <h3 class="jc-section-title">参数结构</h3>
+                  <pre class="json-pre">{{ prettyJson(job.params_schema) || '暂无' }}</pre>
+                </div>
               </div>
-              <div class="jc-card info">
+              <div class="jc-card info recent">
                 <div class="card-head">
                   <h3 class="jc-section-title">最近执行</h3>
                   <el-button link type="primary" @click="tab = 'executions'">全部</el-button>
@@ -90,13 +99,9 @@
                   @click="goExecution(item.id)"
                 >
                   <StatusTag :status="item.status" />
-                  <TimeText :value="item.finished_at || item.started_at || item.created_at" />
+                  <TimeText class="recent-time" :value="item.finished_at || item.started_at || item.created_at" />
                   <span class="recent-note">{{ item.error_message || item.result_summary || enumLabel(item.trigger_type, TRIGGER_TYPE_LABELS) }}</span>
                 </button>
-              </div>
-              <div class="jc-card info">
-                <h3 class="jc-section-title">参数结构</h3>
-                <pre class="json-pre">{{ prettyJson(job.params_schema) || '暂无' }}</pre>
               </div>
             </div>
           </div>
@@ -191,6 +196,19 @@ const editForm = reactive({
   default_timeout_seconds: 0,
 })
 
+function jobStatusLabel(status: string) {
+  switch (status) {
+    case 'ACTIVE':
+      return '已注册'
+    case 'ORPHANED':
+      return '失联'
+    case 'DISABLED':
+      return '已停用'
+    default:
+      return status || '—'
+  }
+}
+
 const serviceId = computed(() => route.params.serviceId as string)
 const jobId = computed(() => route.params.jobId as string)
 
@@ -249,7 +267,7 @@ async function toggleEnabled() {
 
 async function onDelete() {
   if (!job.value) return
-  const mode = await confirmDelete(job.value.name)
+  const mode = await confirmDelete(job.value.name, true, '在线执行器仍注册了该任务时无法删除。历史执行会保留。')
   if (!mode) return
   try {
     await jobsApi.remove(serviceId.value, job.value.id, mode === 'hard')
@@ -279,16 +297,38 @@ onMounted(() => {
   box-shadow: var(--jc-shadow);
 }
 .overview {
-  display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   padding-top: 8px;
 }
+.basics .jc-kv {
+  grid-template-columns: 112px minmax(0, 1fr) 112px minmax(0, 1fr);
+}
+.basics .jc-code {
+  white-space: nowrap;
+}
 @media (max-width: 1100px) {
-  .overview { grid-template-columns: 1fr; }
+  .basics .jc-kv { grid-template-columns: 112px minmax(0, 1fr); }
+  .basics .jc-code { white-space: normal; }
+}
+.lower {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.recent { min-width: 0; }
+@media (max-width: 1100px) {
+  .lower { grid-template-columns: 1fr; }
 }
 .info { padding: 18px 20px; }
-.side { display: flex; flex-direction: column; gap: 16px; }
 .sched-list { display: flex; flex-direction: column; gap: 12px; }
 .sched-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .card-head {
@@ -299,18 +339,22 @@ onMounted(() => {
 }
 .card-head .jc-section-title { margin: 0 0 12px; }
 .recent-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 72px 96px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
   margin: 0 0 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--jc-border);
   border-radius: 10px;
   background: #fff;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.recent-time {
+  white-space: nowrap;
 }
 .recent-row:hover {
   border-color: var(--jc-primary-mid);
@@ -324,6 +368,5 @@ onMounted(() => {
   color: var(--jc-text-secondary);
   font-size: 12px;
 }
-.caps { display: flex; flex-wrap: wrap; gap: 6px; }
-.sep { margin: 0 8px; color: var(--jc-text-muted); }
+.caps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
 </style>
