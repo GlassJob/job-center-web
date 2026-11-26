@@ -37,7 +37,7 @@ export async function confirmAction(
   }
 }
 
-export async function confirmDelete(name: string, supportHard = true): Promise<'soft' | 'hard' | null> {
+export async function confirmDelete(name: string, supportHard = true, hardHint = '且在仍有依赖时会返回 409。'): Promise<'soft' | 'hard' | null> {
   if (!supportHard) {
     const ok = await confirmAction(`确定要删除「${name}」吗？此操作将停用该资源。`, '删除确认')
     return ok ? 'soft' : null
@@ -59,7 +59,7 @@ export async function confirmDelete(name: string, supportHard = true): Promise<'
     if (action !== 'cancel') return null
     try {
       await ElMessageBox.confirm(
-        `永久删除「${name}」不可恢复，且在仍有依赖时会返回 409。确认继续？`,
+        `永久删除「${name}」不可恢复，${hardHint}确认继续？`,
         '永久删除',
         {
           type: 'error',

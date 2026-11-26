@@ -234,7 +234,7 @@ async function toggleEnabled(row: JobView, value: boolean) {
 }
 
 async function onDelete(row: JobView) {
-  const mode = await confirmDelete(row.name)
+  const mode = await confirmDelete(row.name, true, '在线执行器仍注册了该任务时无法删除。历史执行会保留。')
   if (!mode) return
   try {
     await jobsApi.remove(props.serviceId, row.id, mode === 'hard')
