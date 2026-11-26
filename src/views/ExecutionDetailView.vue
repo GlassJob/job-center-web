@@ -8,6 +8,8 @@
         :icon="VideoPlay"
         tile-color="#0E9F6E"
       >
+        <el-button @click="goJob">返回任务</el-button>
+        <el-button v-if="instanceLink" @click="goInstance">返回执行器</el-button>
         <el-button @click="load">刷新</el-button>
         <el-button
           v-if="!isFinalExecution(execution.status)"
@@ -157,7 +159,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { executionsApi } from '@/api'
@@ -175,6 +177,7 @@ import StatusTag from '@/components/StatusTag.vue'
 const LOG_POLL_MS = 2000
 
 const route = useRoute()
+const router = useRouter()
 const crumbs = useCrumbsStore()
 const session = useSessionStore()
 const loading = ref(false)
@@ -190,7 +193,21 @@ let logPollTimer: ReturnType<typeof setInterval> | null = null
 const serviceId = computed(() => route.params.serviceId as string)
 const jobId = computed(() => route.params.jobId as string)
 const executionId = computed(() => route.params.executionId as string)
-const jobLink = computed(() => `/services/${serviceId.value}/jobs/${jobId.value}`)
+const jobLink = computed(() => `/services/${serviceId.value}/jobs/${jobId.value}?tab=executions`)
+const instanceLink = computed(() => {
+  const instanceId = execution.value?.attempt?.instance_id
+  if (!instanceId) return ''
+  return `/services/${serviceId.value}/instances/${instanceId}`
+})
+
+function goJob() {
+  void router.push(jobLink.value)
+}
+
+function goInstance() {
+  if (!instanceLink.value) return
+  void router.push(instanceLink.value)
+}
 
 function shortId(id: string): string {
   return id.length > 10 ? `${id.slice(0, 8)}…` : id

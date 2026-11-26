@@ -2,23 +2,33 @@
   <div class="exec-panel">
     <div class="jc-card form-card">
       <h3 class="jc-section-title">手动触发</h3>
-      <p class="hint">可用调度的 default_params 预填参数，触发后跳转到执行详情。</p>
+      <p class="hint">可以从调度的默认参数，或最近一次执行的参数预填，触发后跳转到执行详情。</p>
       <el-form label-width="120px">
         <el-form-item label="预填参数来源">
           <el-select
             v-model="prefillId"
             clearable
             filterable
-            placeholder="选择调度以预填默认参数"
-            style="width: 360px"
+            placeholder="选择调度或最近一次执行"
+            style="width: 420px"
             @change="applyPrefill"
           >
-            <el-option
-              v-for="item in schedules"
-              :key="item.id"
-              :label="`${item.name} (${item.code})`"
-              :value="item.id"
-            />
+            <el-option-group v-if="schedules.length" label="调度">
+              <el-option
+                v-for="item in schedules"
+                :key="item.id"
+                :label="`${item.name} (${item.code})`"
+                :value="`schedule:${item.id}`"
+              />
+            </el-option-group>
+            <el-option-group v-if="recentList.length" label="最近执行">
+              <el-option
+                v-for="item in recentList"
+                :key="item.id"
+                :label="executionLabel(item)"
+                :value="`execution:${item.id}`"
+              />
+            </el-option-group>
           </el-select>
         </el-form-item>
         <el-form-item label="参数">
@@ -97,6 +107,7 @@ import type { ExecutionView, InstanceView, ScheduleView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
+import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import { useSessionStore } from '@/stores/session'
 import JsonEditor from '@/components/JsonEditor.vue'
@@ -165,12 +176,40 @@ async function loadRecent() {
   }
 }
 
-function applyPrefill(id: string) {
-  const sch = schedules.value.find((item) => item.id === id)
-  if (sch?.default_params) {
-    paramsText.value = prettyJson(sch.default_params)
-  } else if (id) {
+function executionLabel(item: ExecutionView) {
+  const id = item.id.length > 8 ? `${item.id.slice(0, 8)}…` : item.id
+  return `${statusLabel(item.status)} · ${formatTime(item.created_at, false)} · ${id}`
+}
+
+function paramsTextOf(raw: unknown): string {
+  if (raw == null || raw === '') return '{}'
+  if (typeof raw === 'string') {
+    try {
+      return prettyJson(JSON.parse(raw))
+    } catch {
+      return raw
+    }
+  }
+  return prettyJson(raw)
+}
+
+async function applyPrefill(value: string) {
+  if (!value) {
     paramsText.value = '{}'
+    return
+  }
+  if (value.startsWith('schedule:')) {
+    const sch = schedules.value.find((item) => item.id === value.slice('schedule:'.length))
+    paramsText.value = sch?.default_params ? prettyJson(sch.default_params) : '{}'
+    return
+  }
+  if (value.startsWith('execution:')) {
+    try {
+      const exec = await executionsApi.get(props.serviceId, props.jobId, value.slice('execution:'.length))
+      paramsText.value = paramsTextOf(exec.params)
+    } catch (err) {
+      toastError(err, '读取执行参数失败')
+    }
   }
 }
 

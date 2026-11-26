@@ -12,16 +12,26 @@
           v-model="prefillId"
           clearable
           filterable
-          placeholder="选择调度以预填默认参数"
+          placeholder="选择调度或最近一次执行"
           style="width: 100%"
           @change="applyPrefill"
         >
-          <el-option
-            v-for="item in schedules"
-            :key="item.id"
-            :label="`${item.name} (${item.code})`"
-            :value="item.id"
-          />
+          <el-option-group v-if="schedules.length" label="调度">
+            <el-option
+              v-for="item in schedules"
+              :key="item.id"
+              :label="`${item.name} (${item.code})`"
+              :value="`schedule:${item.id}`"
+            />
+          </el-option-group>
+          <el-option-group v-if="recent.length" label="最近执行">
+            <el-option
+              v-for="item in recent"
+              :key="item.id"
+              :label="executionLabel(item)"
+              :value="`execution:${item.id}`"
+            />
+          </el-option-group>
         </el-select>
       </el-form-item>
       <el-form-item label="参数">
@@ -61,9 +71,11 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { executionsApi, instancesApi, schedulesApi } from '@/api'
-import type { InstanceView, ScheduleView } from '@/api/types'
+import type { ExecutionView, InstanceView, ScheduleView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
+import { statusLabel } from '@/utils/status'
+import { formatTime } from '@/utils/time'
 import { useSessionStore } from '@/stores/session'
 import JsonEditor from '@/components/JsonEditor.vue'
 
@@ -83,6 +95,7 @@ const emit = defineEmits<{
 const router = useRouter()
 const session = useSessionStore()
 const schedules = ref<ScheduleView[]>([])
+const recent = ref<ExecutionView[]>([])
 const instances = ref<InstanceView[]>([])
 const prefillId = ref('')
 const paramsText = ref('{}')
@@ -108,9 +121,42 @@ function instanceLabel(item: InstanceView) {
   return bits.join(' · ')
 }
 
-function applyPrefill(id: string) {
-  const sch = schedules.value.find((item) => item.id === id)
-  paramsText.value = sch?.default_params ? prettyJson(sch.default_params) : '{}'
+function executionLabel(item: ExecutionView) {
+  const id = item.id.length > 8 ? `${item.id.slice(0, 8)}…` : item.id
+  return `${statusLabel(item.status)} · ${formatTime(item.created_at, false)} · ${id}`
+}
+
+function paramsTextOf(raw: unknown): string {
+  if (raw == null || raw === '') return '{}'
+  if (typeof raw === 'string') {
+    try {
+      return prettyJson(JSON.parse(raw))
+    } catch {
+      return raw
+    }
+  }
+  return prettyJson(raw)
+}
+
+async function applyPrefill(value: string) {
+  if (!value) {
+    paramsText.value = '{}'
+    return
+  }
+  if (value.startsWith('schedule:')) {
+    const sch = schedules.value.find((item) => item.id === value.slice('schedule:'.length))
+    paramsText.value = sch?.default_params ? prettyJson(sch.default_params) : '{}'
+    return
+  }
+  if (value.startsWith('execution:')) {
+    const id = value.slice('execution:'.length)
+    try {
+      const exec = await executionsApi.get(props.serviceId, props.jobId, id)
+      paramsText.value = paramsTextOf(exec.params)
+    } catch (err) {
+      toastError(err, '读取执行参数失败')
+    }
+  }
 }
 
 async function load() {
@@ -129,6 +175,12 @@ async function load() {
     instances.value = res.list
   } catch {
     instances.value = []
+  }
+  try {
+    const res = await executionsApi.listByJob(props.serviceId, props.jobId, { page: 1, limit: 20 })
+    recent.value = res.list
+  } catch {
+    recent.value = []
   }
 }
 
