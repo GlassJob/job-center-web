@@ -95,6 +95,7 @@
       :service-id="serviceId"
       :job-id="triggerJob?.id || ''"
       :job-name="triggerJob?.name"
+      :params-schema="triggerJob?.params_schema"
     />
   </div>
 </template>

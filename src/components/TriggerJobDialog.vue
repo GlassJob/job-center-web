@@ -35,7 +35,7 @@
         </el-select>
       </el-form-item>
       <el-form-item label="参数">
-        <JsonEditor ref="paramsEditor" v-model="paramsText" label="参数" />
+        <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" label="参数" />
       </el-form-item>
       <el-form-item label="幂等键">
         <el-input v-model="idempotencyKey" placeholder="可选，幂等键" />
@@ -71,13 +71,13 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { executionsApi, instancesApi, schedulesApi } from '@/api'
-import type { ExecutionView, InstanceView, ScheduleView } from '@/api/types'
+import type { ExecutionView, InstanceView, JsonObject, ScheduleView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
-import { prettyJson } from '@/utils/json'
 import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import { useSessionStore } from '@/stores/session'
-import JsonEditor from '@/components/JsonEditor.vue'
+import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
+import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema, schemaDefaultParams } from '@/utils/paramsSchema'
 
 const props = defineProps<{
   modelValue: boolean
@@ -85,6 +85,7 @@ const props = defineProps<{
   jobId: string
   jobName?: string
   jumpOnSuccess?: boolean
+  paramsSchema?: JsonObject | null
 }>()
 
 const emit = defineEmits<{
@@ -98,11 +99,11 @@ const schedules = ref<ScheduleView[]>([])
 const recent = ref<ExecutionView[]>([])
 const instances = ref<InstanceView[]>([])
 const prefillId = ref('')
-const paramsText = ref('{}')
+const params = ref<JsonObject>({})
 const idempotencyKey = ref('')
 const instanceId = ref('')
 const triggering = ref(false)
-const paramsEditor = ref<InstanceType<typeof JsonEditor>>()
+const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
 
 const instanceOptions = computed(() => {
   const registered = instances.value.filter((item) =>
@@ -126,33 +127,33 @@ function executionLabel(item: ExecutionView) {
   return `${statusLabel(item.status)} · ${formatTime(item.created_at, false)} · ${id}`
 }
 
-function paramsTextOf(raw: unknown): string {
-  if (raw == null || raw === '') return '{}'
-  if (typeof raw === 'string') {
-    try {
-      return prettyJson(JSON.parse(raw))
-    } catch {
-      return raw
-    }
-  }
-  return prettyJson(raw)
+
+function emptyParams(): JsonObject {
+  const fields = parseParamsSchema(props.paramsSchema)
+  return fields ? schemaDefaultParams(fields) : {}
+}
+
+function paramsFromPrefill(raw: unknown): JsonObject {
+  const fields = parseParamsSchema(props.paramsSchema)
+  const incoming = paramsFromUnknown(raw)
+  return fields ? mergeParamsWithSchema(fields, incoming) : incoming
 }
 
 async function applyPrefill(value: string) {
   if (!value) {
-    paramsText.value = '{}'
+    params.value = emptyParams()
     return
   }
   if (value.startsWith('schedule:')) {
     const sch = schedules.value.find((item) => item.id === value.slice('schedule:'.length))
-    paramsText.value = sch?.default_params ? prettyJson(sch.default_params) : '{}'
+    params.value = paramsFromPrefill(sch?.default_params)
     return
   }
   if (value.startsWith('execution:')) {
     const id = value.slice('execution:'.length)
     try {
       const exec = await executionsApi.get(props.serviceId, props.jobId, id)
-      paramsText.value = paramsTextOf(exec.params)
+      params.value = paramsFromPrefill(exec.params)
     } catch (err) {
       toastError(err, '读取执行参数失败')
     }
@@ -161,7 +162,7 @@ async function applyPrefill(value: string) {
 
 async function load() {
   prefillId.value = ''
-  paramsText.value = '{}'
+  params.value = emptyParams()
   idempotencyKey.value = ''
   instanceId.value = ''
   try {

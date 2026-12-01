@@ -126,7 +126,14 @@
           </el-select>
         </el-form-item>
         <el-form-item label="默认参数">
-          <JsonEditor ref="paramsEditor" v-model="form.defaultParamsText" clearable empty-as="null" label="默认参数" />
+          <SchemaParamsForm
+            ref="paramsEditor"
+            v-model="form.defaultParams"
+            :schema="paramsSchema"
+            clearable
+            empty-as="null"
+            label="默认参数"
+          />
           <el-checkbox v-if="editing" v-model="form.clearParams">清空默认参数</el-checkbox>
         </el-form-item>
         <el-form-item label="重试退避">
@@ -152,6 +159,7 @@ import {
   DISPATCH_STRATEGIES,
   MISFIRE_POLICIES,
   type CreateScheduleInput,
+  type JsonObject,
   type PatchScheduleInput,
   type ScheduleView,
 } from '@/api/types'
@@ -166,8 +174,10 @@ import {
 import { prettyJson } from '@/utils/json'
 import { formatTime } from '@/utils/time'
 import JsonEditor from '@/components/JsonEditor.vue'
+import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
+import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema } from '@/utils/paramsSchema'
 
-const props = defineProps<{ serviceId: string; jobId: string }>()
+const props = defineProps<{ serviceId: string; jobId: string; paramsSchema?: JsonObject | null }>()
 const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
@@ -180,7 +190,7 @@ const keyword = ref('')
 const enabled = ref('')
 const visible = ref(false)
 const editing = ref<ScheduleView | null>(null)
-const paramsEditor = ref<InstanceType<typeof JsonEditor>>()
+const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
 const backoffEditor = ref<InstanceType<typeof JsonEditor>>()
 
 const form = reactive({
@@ -200,7 +210,7 @@ const form = reactive({
   misfire_threshold_seconds: undefined as number | undefined,
   catch_up_max: undefined as number | undefined,
   dispatch_strategy: '' as string,
-  defaultParamsText: '',
+  defaultParams: null as JsonObject | null,
   retryBackoffText: '',
   clearCron: false,
   clearParams: false,
@@ -275,7 +285,7 @@ function resetForm() {
   form.misfire_threshold_seconds = undefined
   form.catch_up_max = undefined
   form.dispatch_strategy = ''
-  form.defaultParamsText = ''
+  form.defaultParams = null
   form.retryBackoffText = ''
   form.clearCron = false
   form.clearParams = false
@@ -305,7 +315,12 @@ function openEdit(row: ScheduleView) {
   form.misfire_threshold_seconds = row.misfire_threshold_seconds
   form.catch_up_max = row.catch_up_max
   form.dispatch_strategy = row.dispatch_strategy
-  form.defaultParamsText = prettyJson(row.default_params)
+  form.defaultParams = (() => {
+    const fields = parseParamsSchema(props.paramsSchema)
+    const incoming = paramsFromUnknown(row.default_params)
+    if (!row.default_params) return null
+    return fields ? mergeParamsWithSchema(fields, incoming) : incoming
+  })()
   form.retryBackoffText = prettyJson(row.retry_backoff)
   form.clearCron = false
   form.clearParams = false

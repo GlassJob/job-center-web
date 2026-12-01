@@ -136,6 +136,7 @@
       :service-id="triggerTarget?.service_id || ''"
       :job-id="triggerTarget?.id || ''"
       :job-name="triggerTarget?.name"
+      :params-schema="triggerTarget?.params_schema"
     />
   </div>
 </template>

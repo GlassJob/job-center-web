@@ -111,6 +111,7 @@
             v-if="tab === 'schedules'"
             :service-id="serviceId"
             :job-id="job.id"
+            :params-schema="job.params_schema"
           />
         </el-tab-pane>
         <el-tab-pane label="游标/状态" name="states">
@@ -121,6 +122,7 @@
             v-if="tab === 'executions'"
             :service-id="serviceId"
             :job-id="job.id"
+            :params-schema="job.params_schema"
           />
         </el-tab-pane>
       </el-tabs>
@@ -155,6 +157,7 @@
       :service-id="serviceId"
       :job-id="jobId"
       :job-name="job?.name"
+      :params-schema="job?.params_schema"
     />
   </div>
 </template>

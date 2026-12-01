@@ -32,7 +32,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="参数">
-          <JsonEditor ref="paramsEditor" v-model="paramsText" label="参数" />
+          <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" label="参数" />
         </el-form-item>
         <el-form-item label="幂等键">
           <el-input v-model="idempotencyKey" placeholder="可选，幂等键" />
@@ -99,21 +99,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { executionsApi, instancesApi, schedulesApi } from '@/api'
-import type { ExecutionView, InstanceView, ScheduleView } from '@/api/types'
+import type { ExecutionView, InstanceView, JsonObject, ScheduleView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
-import { prettyJson } from '@/utils/json'
 import { TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import { useSessionStore } from '@/stores/session'
-import JsonEditor from '@/components/JsonEditor.vue'
+import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema, schemaDefaultParams } from '@/utils/paramsSchema'
 
-const props = defineProps<{ serviceId: string; jobId: string }>()
+const props = defineProps<{ serviceId: string; jobId: string; paramsSchema?: JsonObject | null }>()
 const router = useRouter()
 const session = useSessionStore()
 const schedules = ref<ScheduleView[]>([])
@@ -121,12 +121,12 @@ const instances = ref<InstanceView[]>([])
 const recentList = ref<ExecutionView[]>([])
 const loadingList = ref(false)
 const prefillId = ref('')
-const paramsText = ref('{}')
+const params = ref<JsonObject>({})
 const idempotencyKey = ref('')
 const instanceId = ref('')
 const lookupId = ref('')
 const triggering = ref(false)
-const paramsEditor = ref<InstanceType<typeof JsonEditor>>()
+const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
 
 const instanceOptions = computed(() => {
   const registered = instances.value.filter((item) =>
@@ -181,32 +181,31 @@ function executionLabel(item: ExecutionView) {
   return `${statusLabel(item.status)} · ${formatTime(item.created_at, false)} · ${id}`
 }
 
-function paramsTextOf(raw: unknown): string {
-  if (raw == null || raw === '') return '{}'
-  if (typeof raw === 'string') {
-    try {
-      return prettyJson(JSON.parse(raw))
-    } catch {
-      return raw
-    }
-  }
-  return prettyJson(raw)
+function emptyParams(): JsonObject {
+  const fields = parseParamsSchema(props.paramsSchema)
+  return fields ? schemaDefaultParams(fields) : {}
+}
+
+function paramsFromPrefill(raw: unknown): JsonObject {
+  const fields = parseParamsSchema(props.paramsSchema)
+  const incoming = paramsFromUnknown(raw)
+  return fields ? mergeParamsWithSchema(fields, incoming) : incoming
 }
 
 async function applyPrefill(value: string) {
   if (!value) {
-    paramsText.value = '{}'
+    params.value = emptyParams()
     return
   }
   if (value.startsWith('schedule:')) {
     const sch = schedules.value.find((item) => item.id === value.slice('schedule:'.length))
-    paramsText.value = sch?.default_params ? prettyJson(sch.default_params) : '{}'
+    params.value = paramsFromPrefill(sch?.default_params)
     return
   }
   if (value.startsWith('execution:')) {
     try {
       const exec = await executionsApi.get(props.serviceId, props.jobId, value.slice('execution:'.length))
-      paramsText.value = paramsTextOf(exec.params)
+      params.value = paramsFromPrefill(exec.params)
     } catch (err) {
       toastError(err, '读取执行参数失败')
     }
@@ -259,6 +258,15 @@ async function onTrigger() {
     triggering.value = false
   }
 }
+
+watch(
+  () => [props.serviceId, props.jobId] as const,
+  () => {
+    prefillId.value = ''
+    params.value = emptyParams()
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
   void loadSchedules()
