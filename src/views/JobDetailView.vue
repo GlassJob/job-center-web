@@ -65,6 +65,9 @@
             <div class="lower">
               <div class="rail">
                 <div class="jc-card info">
+                  <JobCronPolicy :job="job" @updated="load" />
+                </div>
+                <div class="jc-card info">
                   <h3 class="jc-section-title">调度摘要</h3>
                   <el-empty v-if="!(job.schedules || []).length" description="还没有调度" :image-size="64" />
                   <div v-else class="sched-list">
@@ -111,7 +114,9 @@
             v-if="tab === 'schedules'"
             :service-id="serviceId"
             :job-id="job.id"
+            :job="job"
             :params-schema="job.params_schema"
+            @updated="load"
           />
         </el-tab-pane>
         <el-tab-pane label="游标/状态" name="states">
@@ -181,6 +186,7 @@ import JobStatesPanel from '@/views/panels/JobStatesPanel.vue'
 import TimeText from '@/components/TimeText.vue'
 import JobExecutionsPanel from '@/views/panels/JobExecutionsPanel.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
+import JobCronPolicy from '@/components/JobCronPolicy.vue'
 
 const route = useRoute()
 const router = useRouter()

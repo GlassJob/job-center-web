@@ -38,6 +38,11 @@ export const TRIGGER_TYPE_LABELS: Record<string, string> = {
   API: '接口触发',
 }
 
+export const CONFIG_SOURCE_LABELS: Record<string, string> = {
+  DEFAULT: '执行器默认',
+  ADMIN: '管理员',
+}
+
 export const IDEMPOTENCY_MODE_LABELS: Record<string, string> = {
   UNKNOWN: '未知',
   NONE: '无',

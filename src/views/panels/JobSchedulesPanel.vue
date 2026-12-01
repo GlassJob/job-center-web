@@ -1,5 +1,8 @@
 <template>
   <div>
+    <div v-if="job" class="cron-bar jc-card info">
+      <JobCronPolicy :job="job" :with-title="true" @updated="emit('updated')" />
+    </div>
     <div class="jc-toolbar">
       <el-input v-model="keyword" clearable placeholder="搜索调度" @keyup.enter="reload" @clear="reload" />
       <el-select v-model="enabled" clearable placeholder="是否启用" style="width: 140px" @change="reload">
@@ -31,6 +34,9 @@
           <div class="jc-code">{{ row.cron_expression || '—' }}</div>
           <div class="jc-muted">{{ row.timezone }}</div>
         </template>
+      </el-table-column>
+      <el-table-column label="配置来源" width="110">
+        <template #default="{ row }">{{ enumLabel(row.config_source, CONFIG_SOURCE_LABELS) }}</template>
       </el-table-column>
       <el-table-column label="下次触发" width="180">
         <template #default="{ row }">{{ formatTime(row.next_fire_at) }}</template>
@@ -84,6 +90,9 @@
         <el-form-item label="Cron 表达式">
           <el-input v-model="form.cron_expression" placeholder="例如 0 */5 * * * *" />
           <el-checkbox v-if="editing" v-model="form.clearCron">清除 Cron 表达式</el-checkbox>
+          <div v-if="editing" class="jc-muted cron-hint">
+            当前来源：{{ enumLabel(editing.config_source, CONFIG_SOURCE_LABELS) }}。修改或清除 Cron 后，中心会把该排班标为管理员配置，并关闭任务的「允许执行器覆盖」开关。
+          </div>
         </el-form-item>
         <el-form-item label="时区">
           <el-input v-model="form.timezone" placeholder="Asia/Shanghai" />
@@ -159,6 +168,7 @@ import {
   DISPATCH_STRATEGIES,
   MISFIRE_POLICIES,
   type CreateScheduleInput,
+  type JobView,
   type JsonObject,
   type PatchScheduleInput,
   type ScheduleView,
@@ -167,6 +177,7 @@ import { confirmDelete, handleConflict, toastError } from '@/utils/feedback'
 import {
   CONCURRENCY_POLICY_LABELS,
   CONCURRENCY_SCOPE_LABELS,
+  CONFIG_SOURCE_LABELS,
   DISPATCH_STRATEGY_LABELS,
   MISFIRE_POLICY_LABELS,
   enumLabel,
@@ -175,9 +186,11 @@ import { prettyJson } from '@/utils/json'
 import { formatTime } from '@/utils/time'
 import JsonEditor from '@/components/JsonEditor.vue'
 import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
+import JobCronPolicy from '@/components/JobCronPolicy.vue'
 import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema } from '@/utils/paramsSchema'
 
-const props = defineProps<{ serviceId: string; jobId: string; paramsSchema?: JsonObject | null }>()
+const props = defineProps<{ serviceId: string; jobId: string; job?: JobView | null; paramsSchema?: JsonObject | null }>()
+const emit = defineEmits<{ updated: [] }>()
 const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
@@ -393,6 +406,7 @@ async function onSubmit() {
     }
     visible.value = false
     await fetchList()
+    emit('updated')
   } catch (err) {
     if (await handleConflict(err, fetchList)) {
       visible.value = false
@@ -439,4 +453,6 @@ onMounted(() => {
 .name { font-weight: 600; }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
 .inline-gap { display: inline-block; width: 16px; }
+.cron-bar { margin-bottom: 16px; padding: 16px 18px; }
+.cron-hint { margin-top: 6px; line-height: 1.5; }
 </style>

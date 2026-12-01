@@ -78,6 +78,12 @@
             <template #default="{ row }"><span class="jc-code">{{ row.job_id }}</span></template>
           </el-table-column>
           <el-table-column label="处理器版本" min-width="160" prop="handler_version" />
+          <el-table-column label="声明 Cron" min-width="180">
+            <template #default="{ row }">
+              <span v-if="row.declared_cron" class="jc-code">{{ row.declared_cron }}</span>
+              <span v-else class="jc-muted">—</span>
+            </template>
+          </el-table-column>
           <el-table-column label="最大并发" width="120">
             <template #default="{ row }">{{ row.max_concurrency ?? '—' }}</template>
           </el-table-column>

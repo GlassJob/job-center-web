@@ -85,6 +85,9 @@ export interface JobView {
   status: string
   first_registered_at?: string | null
   last_registered_at?: string | null
+  executor_cron_priority?: boolean
+  executor_declared_cron?: string | null
+  executor_cron_conflict?: boolean
   created_at: string
   updated_at: string
   schedules?: ScheduleSummary[]
@@ -108,6 +111,7 @@ export interface PatchJobInput {
   enabled?: boolean
   idempotency_verified?: boolean
   default_timeout_seconds?: number
+  executor_cron_priority?: boolean
 }
 
 export interface DeleteJobResult {
@@ -493,6 +497,7 @@ export interface InstanceJobView {
   job_code: string
   handler_version: string
   max_concurrency?: number
+  declared_cron?: string | null
   registered_at: string
 }
 
