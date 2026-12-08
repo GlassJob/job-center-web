@@ -492,9 +492,17 @@ export interface RegenerateAllResult {
   errors: { schedule_id: string; message: string }[]
 }
 
+export interface RegisterIssue {
+  kind: 'rejected' | 'warning' | string
+  job_code?: string
+  code: string
+  message?: string
+}
+
 export interface InstanceJobView {
   job_id: string
   job_code: string
+  job_name?: string
   handler_version: string
   max_concurrency?: number
   declared_cron?: string | null
@@ -531,6 +539,7 @@ export interface InstanceView {
   running_count: number
   gateway_node_id?: string
   metadata?: Record<string, unknown>
+  register_issues?: RegisterIssue[]
   created_at: string
   updated_at: string
   jobs?: InstanceJobView[]

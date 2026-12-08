@@ -65,13 +65,39 @@
         </div>
       </div>
 
+      <el-alert
+        v-if="rejected.length"
+        class="issue"
+        type="error"
+        show-icon
+        :closable="false"
+        title="有任务没有注册成功"
+      >
+        <div v-for="item in rejected" :key="`${item.job_code}-${item.code}`" class="issue-line">
+          {{ issueText(item) }}
+        </div>
+      </el-alert>
+      <el-alert
+        v-if="warnings.length"
+        class="issue"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="注册有警告"
+      >
+        <div v-for="item in warnings" :key="`${item.job_code}-${item.code}`" class="issue-line">
+          {{ issueText(item) }}
+        </div>
+      </el-alert>
+
       <div class="jc-card info">
         <h3 class="jc-section-title">已注册任务</h3>
         <el-empty v-if="!jobs.length" description="该实例尚未注册任务" />
         <el-table v-else :data="jobs" @row-click="goJob">
-          <el-table-column label="任务编码" min-width="180">
+          <el-table-column label="任务" min-width="200">
             <template #default="{ row }">
-              <span class="clickable-id">{{ row.job_code }}</span>
+              <div class="name">{{ row.job_name || row.job_code }}</div>
+              <div v-if="row.job_name && row.job_code" class="jc-code">{{ row.job_code }}</div>
             </template>
           </el-table-column>
           <el-table-column label="任务 ID" min-width="220">
@@ -106,7 +132,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Monitor } from '@element-plus/icons-vue'
 import { instancesApi, servicesApi } from '@/api'
-import type { InstanceJobView, InstanceView } from '@/api/types'
+import type { InstanceJobView, InstanceView, RegisterIssue } from '@/api/types'
 import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { formatTime, formatTimeTzLabel } from '@/utils/time'
@@ -123,6 +149,13 @@ const serviceId = () => route.params.serviceId as string
 const instanceId = () => route.params.instanceId as string
 
 const jobs = computed(() => instance.value?.jobs || [])
+const rejected = computed(() => (instance.value?.register_issues || []).filter((item) => item.kind === 'rejected'))
+const warnings = computed(() => (instance.value?.register_issues || []).filter((item) => item.kind === 'warning'))
+
+function issueText(item: RegisterIssue) {
+  const who = item.job_code || '任务'
+  return item.message ? `${who}：${item.message}` : `${who}：${item.code}`
+}
 
 const headline = computed(() => {
   if (!instance.value) return ''
@@ -172,6 +205,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.issue {
+  margin-bottom: 16px;
+}
+.issue-line + .issue-line {
+  margin-top: 4px;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -190,9 +229,9 @@ onMounted(() => {
   overflow: auto;
   max-height: 280px;
 }
-.clickable-id {
-  color: var(--jc-primary);
+.name {
   font-weight: 600;
+  color: var(--jc-primary);
   cursor: pointer;
 }
 @media (max-width: 960px) {

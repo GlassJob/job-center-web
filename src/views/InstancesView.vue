@@ -77,6 +77,14 @@
         <el-table-column label="状态" width="120">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
+        <el-table-column label="注册" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">
+            <div v-for="item in rejectedIssues(row)" :key="`${item.job_code}-${item.code}`" class="reject">
+              {{ item.job_code || '任务' }} 未注册：{{ item.message || item.code }}
+            </div>
+            <span v-if="!rejectedIssues(row).length" class="jc-muted">正常</span>
+          </template>
+        </el-table-column>
         <el-table-column label="主机 / IP" min-width="180">
           <template #default="{ row }">
             <div>{{ row.hostname || '—' }}</div>
@@ -119,7 +127,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { instancesApi, servicesApi } from '@/api'
 import { INSTANCE_STATUSES } from '@/api/types'
-import type { InstanceView, ServiceDetail } from '@/api/types'
+import type { InstanceView, RegisterIssue, ServiceDetail } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { toastError } from '@/utils/feedback'
 import { statusLabel } from '@/utils/status'
@@ -232,6 +240,10 @@ function queueFetch(resetPage: boolean) {
   void fetchList()
 }
 
+function rejectedIssues(row: InstanceView): RegisterIssue[] {
+  return (row.register_issues || []).filter((item) => item.kind === 'rejected')
+}
+
 function goDetail(row: InstanceView) {
   void router.push(`/services/${row.service_id}/instances/${row.id}`)
 }
@@ -272,5 +284,6 @@ onUnmounted(() => {
 <style scoped>
 .table-card { padding: 16px 16px 8px; }
 .name { font-weight: 600; }
+.reject { color: var(--el-color-danger); }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
 </style>

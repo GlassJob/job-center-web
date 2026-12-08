@@ -38,9 +38,13 @@
       <el-table-column label="并发" width="100">
         <template #default="{ row }">{{ row.running_count }} / {{ row.max_concurrency }}</template>
       </el-table-column>
-      <el-table-column label="已注册任务" min-width="180" show-overflow-tooltip>
+      <el-table-column label="已注册任务" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
-          {{ jobCodes(row) }}
+          <div v-if="(row.jobs || []).length">{{ jobCodes(row) }}</div>
+          <div v-for="item in rejectedIssues(row)" :key="`${item.job_code}-${item.code}`" class="reject">
+            {{ item.job_code || '任务' }} 未注册：{{ item.message || item.code }}
+          </div>
+          <span v-if="!(row.jobs || []).length && !rejectedIssues(row).length">—</span>
         </template>
       </el-table-column>
       <el-table-column label="运行时" min-width="150" show-overflow-tooltip>
@@ -71,7 +75,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { instancesApi } from '@/api'
-import { INSTANCE_STATUSES, type InstanceView } from '@/api/types'
+import { INSTANCE_STATUSES, type InstanceView, type RegisterIssue } from '@/api/types'
 import { toastError } from '@/utils/feedback'
 import { statusMeta } from '@/utils/status'
 import { formatTime } from '@/utils/time'
@@ -88,9 +92,11 @@ const keyword = ref('')
 const status = ref('')
 
 function jobCodes(row: InstanceView) {
-  const jobs = row.jobs || []
-  if (!jobs.length) return '—'
-  return jobs.map((item) => item.job_code).join(', ')
+  return (row.jobs || []).map((item) => item.job_name || item.job_code).join(', ')
+}
+
+function rejectedIssues(row: InstanceView): RegisterIssue[] {
+  return (row.register_issues || []).filter((item) => item.kind === 'rejected')
 }
 
 function goDetail(row: InstanceView) {
@@ -128,6 +134,9 @@ onMounted(() => {
 <style scoped>
 .name {
   font-weight: 600;
+}
+.reject {
+  color: var(--el-color-danger);
 }
 .pager {
   display: flex;
