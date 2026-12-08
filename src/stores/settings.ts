@@ -11,28 +11,31 @@ export interface ConnectionSettings {
 
 const STORAGE_KEY = 'jc.admin.settings'
 
-const defaults: ConnectionSettings = {
-  baseUrl: '',
-  clientId: '',
-  clientSecret: '',
-  operatorId: '',
-  operatorName: '',
+function fromEnv(): ConnectionSettings {
+  return {
+    baseUrl: import.meta.env.VITE_JC_BASE_URL ?? '',
+    clientId: import.meta.env.VITE_JC_CLIENT_ID ?? '',
+    clientSecret: import.meta.env.VITE_JC_CLIENT_SECRET ?? '',
+    operatorId: import.meta.env.VITE_JC_OPERATOR_ID ?? '',
+    operatorName: import.meta.env.VITE_JC_OPERATOR_NAME ?? '',
+  }
 }
 
 function load(): ConnectionSettings {
+  const env = fromEnv()
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { ...defaults }
+    if (!raw) return env
     const parsed = JSON.parse(raw) as Partial<ConnectionSettings>
     return {
-      baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '',
-      clientId: typeof parsed.clientId === 'string' ? parsed.clientId : '',
-      clientSecret: typeof parsed.clientSecret === 'string' ? parsed.clientSecret : '',
-      operatorId: typeof parsed.operatorId === 'string' ? parsed.operatorId : '',
-      operatorName: typeof parsed.operatorName === 'string' ? parsed.operatorName : '',
+      baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : env.baseUrl,
+      clientId: typeof parsed.clientId === 'string' && parsed.clientId.trim() ? parsed.clientId : env.clientId,
+      clientSecret: typeof parsed.clientSecret === 'string' && parsed.clientSecret !== '' ? parsed.clientSecret : env.clientSecret,
+      operatorId: typeof parsed.operatorId === 'string' && parsed.operatorId.trim() ? parsed.operatorId : env.operatorId,
+      operatorName: typeof parsed.operatorName === 'string' && parsed.operatorName.trim() ? parsed.operatorName : env.operatorName,
     }
   } catch {
-    return { ...defaults }
+    return env
   }
 }
 

@@ -15,6 +15,7 @@
             <code>/v1</code> 与 <code>/health</code> 代理到
             <code>{{ proxyTarget }}</code>（可通过环境变量 <code>VITE_JC_PROXY_TARGET</code> 覆盖），从而避免跨域。
             直接填写后端地址则由浏览器发起跨域请求。
+            浏览器里还没保存的客户端和操作者字段，会用 <code>.env.local</code> 里的开发环境变量补上。
           </div>
         </el-form-item>
         <el-form-item label="客户端 ID" required>
