@@ -4,15 +4,25 @@ import { assertObjectSize } from '@/utils/json'
 export const PARAM_SCHEMA_TYPES = ['string', 'number', 'integer', 'boolean'] as const
 export type ParamSchemaType = (typeof PARAM_SCHEMA_TYPES)[number]
 
-export interface ParamSchemaField {
+interface ParamSchemaFieldBase {
   name: string
-  type: ParamSchemaType
   title?: string
   description?: string
   required: boolean
   enumValues?: JsonValue[]
   defaultValue?: JsonValue
 }
+
+export interface ParamSchemaScalarField extends ParamSchemaFieldBase {
+  type: ParamSchemaType
+}
+
+export interface ParamSchemaArrayField extends ParamSchemaFieldBase {
+  type: 'array'
+  itemType: ParamSchemaType
+}
+
+export type ParamSchemaField = ParamSchemaScalarField | ParamSchemaArrayField
 
 const STRUCTURAL_KEYS = new Set([
   '$ref',
@@ -44,9 +54,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function hasStructuralKey(node: Record<string, unknown>, allowProperties = false): boolean {
+function hasStructuralKey(node: Record<string, unknown>, allowProperties = false, allowItems = false): boolean {
   for (const key of Object.keys(node)) {
     if (key === 'properties' && allowProperties) continue
+    if (key === 'items' && allowItems) continue
     if (key === 'additionalProperties') {
       const extra = node[key]
       if (extra !== undefined && typeof extra !== 'boolean') return true
@@ -71,7 +82,58 @@ function parseEnum(raw: unknown, type: ParamSchemaType): { ok: true; values?: Js
   return { ok: true, values: raw as JsonValue[] }
 }
 
-/** Returns field list when the schema is the agreed flat-object subset; otherwise null (fallback to JSON editor). */
+function isItemList(value: unknown, itemType: ParamSchemaType, enumValues?: JsonValue[]): value is JsonValue[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => isType(item, itemType) && (!enumValues || enumValues.includes(item as JsonValue)))
+  )
+}
+
+function annotation(spec: Record<string, unknown>, field: ParamSchemaFieldBase): boolean {
+  if (spec.description !== undefined && typeof spec.description !== 'string') return false
+  if (spec.title !== undefined && typeof spec.title !== 'string') return false
+  if (typeof spec.title === 'string' && spec.title) field.title = spec.title
+  if (typeof spec.description === 'string' && spec.description) field.description = spec.description
+  return true
+}
+
+function parseScalarField(name: string, spec: Record<string, unknown>, required: boolean): ParamSchemaScalarField | null {
+  if (typeof spec.type !== 'string' || !PARAM_SCHEMA_TYPES.includes(spec.type as ParamSchemaType)) return null
+  if (hasStructuralKey(spec)) return null
+  const fieldType = spec.type as ParamSchemaType
+  const enumResult = parseEnum(spec.enum, fieldType)
+  if (!enumResult.ok) return null
+  const field: ParamSchemaScalarField = { name, type: fieldType, required }
+  if (!annotation(spec, field)) return null
+  if (enumResult.values) field.enumValues = enumResult.values
+  if (spec.default !== undefined && isType(spec.default, fieldType)) {
+    if (!enumResult.values || enumResult.values.includes(spec.default as JsonValue)) {
+      field.defaultValue = spec.default as JsonValue
+    }
+  }
+  return field
+}
+
+function parseArrayField(name: string, spec: Record<string, unknown>, required: boolean): ParamSchemaArrayField | null {
+  if (hasStructuralKey(spec, false, true)) return null
+  if (spec.enum !== undefined) return null
+  if (!isPlainObject(spec.items) || hasStructuralKey(spec.items)) return null
+  if (typeof spec.items.type !== 'string' || !PARAM_SCHEMA_TYPES.includes(spec.items.type as ParamSchemaType)) {
+    return null
+  }
+  const itemType = spec.items.type as ParamSchemaType
+  const enumResult = parseEnum(spec.items.enum, itemType)
+  if (!enumResult.ok) return null
+  const field: ParamSchemaArrayField = { name, type: 'array', itemType, required }
+  if (!annotation(spec, field)) return null
+  if (enumResult.values) field.enumValues = enumResult.values
+  if (spec.default !== undefined && isItemList(spec.default, itemType, enumResult.values)) {
+    field.defaultValue = spec.default as JsonValue
+  }
+  return field
+}
+
+/** Returns field list for a flat object of scalars or arrays of scalars; otherwise null (fallback to JSON editor). */
 export function parseParamsSchema(schema: unknown): ParamSchemaField[] | null {
   if (!isPlainObject(schema)) return null
   const type = schema.type
@@ -90,30 +152,11 @@ export function parseParamsSchema(schema: unknown): ParamSchemaField[] | null {
   const fields: ParamSchemaField[] = []
   for (const [name, spec] of Object.entries(properties)) {
     if (!isPlainObject(spec)) return null
-    if (typeof spec.type !== 'string' || !PARAM_SCHEMA_TYPES.includes(spec.type as ParamSchemaType)) {
-      return null
-    }
-    if (hasStructuralKey(spec)) return null
-    const fieldType = spec.type as ParamSchemaType
-    const enumResult = parseEnum(spec.enum, fieldType)
-    if (!enumResult.ok) return null
-    const enumValues = enumResult.values
-    if (spec.description !== undefined && typeof spec.description !== 'string') return null
-    if (spec.title !== undefined && typeof spec.title !== 'string') return null
-
-    const field: ParamSchemaField = {
-      name,
-      type: fieldType,
-      required: required.has(name),
-    }
-    if (typeof spec.title === 'string' && spec.title) field.title = spec.title
-    if (typeof spec.description === 'string' && spec.description) field.description = spec.description
-    if (enumValues) field.enumValues = enumValues
-    if (spec.default !== undefined && isType(spec.default, fieldType)) {
-      if (!enumValues || enumValues.includes(spec.default as JsonValue)) {
-        field.defaultValue = spec.default as JsonValue
-      }
-    }
+    const field =
+      spec.type === 'array'
+        ? parseArrayField(name, spec, required.has(name))
+        : parseScalarField(name, spec, required.has(name))
+    if (!field) return null
     fields.push(field)
   }
   return fields
@@ -169,6 +212,29 @@ export function validateSchemaParams(
 
   for (const field of fields) {
     const current = value[field.name]
+    if (field.type === 'array') {
+      const empty = current === undefined || current === null || (Array.isArray(current) && current.length === 0)
+      if (empty) {
+        if (field.required) errors.push({ name: field.name, message: '此项必填' })
+        else if (Array.isArray(current)) delete value[field.name]
+        continue
+      }
+      if (!Array.isArray(current)) {
+        errors.push({ name: field.name, message: '必须是数组' })
+        continue
+      }
+      if (!current.every((item) => isType(item, field.itemType))) {
+        errors.push({
+          name: field.name,
+          message: field.itemType === 'integer' ? '每一项必须是整数' : `每一项必须是 ${field.itemType}`,
+        })
+        continue
+      }
+      if (field.enumValues && !current.every((item) => field.enumValues?.includes(item))) {
+        errors.push({ name: field.name, message: '存在不在可选值范围内的项' })
+      }
+      continue
+    }
     const missing = current === undefined || current === null || (field.type === 'string' && current === '')
     if (missing) {
       if (field.required) {

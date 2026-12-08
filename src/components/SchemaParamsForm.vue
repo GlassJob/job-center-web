@@ -13,7 +13,40 @@
             <span v-if="field.required" class="req">*</span>
           </label>
           <el-select
-            v-if="field.enumValues"
+            v-if="isChoiceArray(field)"
+            :model-value="arrayValue(field)"
+            multiple
+            clearable
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="8"
+            :placeholder="field.description || '请选择'"
+            style="width: 100%"
+            @update:model-value="(v: JsonValue[] | undefined) => setArray(field, v)"
+          >
+            <el-option
+              v-for="item in arrayOptions(field)"
+              :key="String(item)"
+              :label="String(item)"
+              :value="item"
+            />
+          </el-select>
+          <el-input-tag
+            v-else-if="field.type === 'array'"
+            :model-value="arrayTags(field)"
+            :delimiter="arrayDelimiter"
+            :placeholder="field.description || '回车添加，逗号或空格分隔'"
+            save-on-blur
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="8"
+            style="width: 100%"
+            @update:model-value="(v: string[]) => setArrayTags(field, v)"
+          />
+          <el-select
+            v-else-if="field.enumValues"
             :model-value="enumValue(field)"
             clearable
             filterable
@@ -97,6 +130,7 @@ const jsonText = ref('')
 const errors = reactive<Record<string, string>>({})
 
 const fields = computed(() => parseParamsSchema(props.schema))
+const arrayDelimiter = /[,，\s]+/
 
 function clearErrors() {
   for (const key of Object.keys(errors)) delete errors[key]
@@ -131,6 +165,58 @@ function numberValue(field: ParamSchemaField): number | undefined {
 function stringValue(field: ParamSchemaField): string {
   const value = currentObject()[field.name]
   return typeof value === 'string' ? value : value == null ? '' : String(value)
+}
+
+function isChoiceArray(field: ParamSchemaField): boolean {
+  return field.type === 'array' && (field.enumValues !== undefined || field.itemType === 'boolean')
+}
+
+function arrayOptions(field: ParamSchemaField): JsonValue[] {
+  if (field.type !== 'array') return []
+  if (field.enumValues) return field.enumValues
+  if (field.itemType === 'boolean') return [true, false]
+  return []
+}
+
+function arrayValue(field: ParamSchemaField): JsonValue[] {
+  const value = currentObject()[field.name]
+  return Array.isArray(value) ? value : []
+}
+
+function arrayTags(field: ParamSchemaField): string[] {
+  return arrayValue(field).map((item) => String(item))
+}
+
+function setArray(field: ParamSchemaField, value: JsonValue[] | undefined) {
+  setField(field.name, value?.length ? value : undefined)
+}
+
+function coerceArrayItem(raw: string, itemType: 'string' | 'number' | 'integer' | 'boolean'): JsonValue {
+  const text = raw.trim()
+  if (itemType === 'string') return text
+  if (itemType === 'boolean') {
+    if (text === 'true') return true
+    if (text === 'false') return false
+    return text
+  }
+  if (itemType === 'integer') {
+    if (/^-?\d+$/.test(text)) {
+      const parsed = Number(text)
+      if (Number.isSafeInteger(parsed)) return parsed
+    }
+    return text
+  }
+  if (text !== '' && Number.isFinite(Number(text))) return Number(text)
+  return text
+}
+
+function setArrayTags(field: ParamSchemaField, tags: string[]) {
+  if (field.type !== 'array') return
+  const items = tags
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '')
+    .map((tag) => coerceArrayItem(tag, field.itemType))
+  setField(field.name, items.length ? items : undefined)
 }
 
 function syncJsonText() {
