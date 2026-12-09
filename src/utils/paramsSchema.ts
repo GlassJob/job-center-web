@@ -133,7 +133,7 @@ function parseArrayField(name: string, spec: Record<string, unknown>, required: 
   return field
 }
 
-/** Returns field list for a flat object of scalars or arrays of scalars; otherwise null (fallback to JSON editor). */
+/** Returns field list for a flat object of scalars or arrays of scalars; otherwise null. */
 export function parseParamsSchema(schema: unknown): ParamSchemaField[] | null {
   if (!isPlainObject(schema)) return null
   const type = schema.type

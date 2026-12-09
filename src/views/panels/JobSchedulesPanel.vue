@@ -38,10 +38,13 @@
       <el-table-column label="配置来源" width="110">
         <template #default="{ row }">{{ enumLabel(row.config_source, CONFIG_SOURCE_LABELS) }}</template>
       </el-table-column>
-      <el-table-column label="下次触发" width="180">
-        <template #default="{ row }">{{ formatTime(row.next_fire_at) }}</template>
+      <el-table-column label="下次触发" width="220">
+        <template #default="{ row }">
+          <div>{{ formatTime(row.next_fire_at) }}</div>
+          <div class="jc-muted">{{ row.timezone || 'Asia/Shanghai' }}</div>
+        </template>
       </el-table-column>
-      <el-table-column label="上次触发" width="180">
+      <el-table-column label="上次触发" width="220">
         <template #default="{ row }">{{ formatTime(row.last_fire_at) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="240" fixed="right">
@@ -73,68 +76,77 @@
       />
     </div>
 
-    <el-dialog v-model="visible" :title="editing ? `编辑调度 · v${editing.version}` : '新建调度'" width="720px" top="6vh">
-      <el-form label-width="140px">
-        <el-form-item v-if="!editing" label="编码" required>
+    <el-dialog v-model="visible" :title="editing ? `编辑调度 · v${editing.version}` : '新建调度'" width="920px" top="6vh">
+      <el-descriptions class="schedule-desc" :column="2" border label-width="128px">
+        <el-descriptions-item v-if="!editing">
+          <template #label><span class="req">编码</span></template>
           <el-input v-model="form.code" />
-        </el-form-item>
-        <el-form-item label="名称" required>
+        </el-descriptions-item>
+        <el-descriptions-item :span="editing ? 2 : 1">
+          <template #label><span class="req">名称</span></template>
           <el-input v-model="form.name" />
-        </el-form-item>
-        <el-form-item label="启用 / 允许手动">
+        </el-descriptions-item>
+        <el-descriptions-item label="启用">
           <el-switch v-model="form.enabled" />
-          <span class="inline-gap" />
+        </el-descriptions-item>
+        <el-descriptions-item label="允许手动触发">
           <el-switch v-model="form.manual_enabled" />
-          <span class="jc-muted" style="margin-left: 8px">手动触发</span>
-        </el-form-item>
-        <el-form-item label="Cron 表达式">
+        </el-descriptions-item>
+        <el-descriptions-item label="Cron 表达式" :span="2">
           <el-input v-model="form.cron_expression" placeholder="例如 0 */5 * * * *" />
           <el-checkbox v-if="editing" v-model="form.clearCron">清除 Cron 表达式</el-checkbox>
           <div v-if="editing" class="jc-muted cron-hint">
             当前来源：{{ enumLabel(editing.config_source, CONFIG_SOURCE_LABELS) }}。修改或清除 Cron 后，中心会把该排班标为管理员配置，并关闭任务的「允许执行器覆盖」开关。
           </div>
-        </el-form-item>
-        <el-form-item label="时区">
+        </el-descriptions-item>
+        <el-descriptions-item label="时区">
           <el-input v-model="form.timezone" placeholder="Asia/Shanghai" />
-        </el-form-item>
-        <el-form-item label="超时(秒)">
-          <el-input-number v-model="form.timeout_seconds" :min="0" :controls="false" />
-        </el-form-item>
-        <el-form-item label="最大重试">
-          <el-input-number v-model="form.max_retries" :min="0" :controls="false" />
-        </el-form-item>
-        <el-form-item label="并发策略">
-          <el-select v-model="form.concurrency_policy" clearable style="width: 220px">
+        </el-descriptions-item>
+        <el-descriptions-item label="超时(秒)">
+          <span>{{ timeoutText(form.timeout_seconds) }}</span>
+          <div class="jc-muted">由任务声明</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="最大重试">
+          <span>{{ form.max_retries ?? 0 }} 次</span>
+          <div class="jc-muted">由任务补偿方式决定</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="追赶上限">
+          <span>{{ form.catch_up_max ?? 10 }}</span>
+          <div class="jc-muted">由任务特征决定，当前不使用追赶</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="并发策略">
+          <span v-if="concurrencyLocked">{{ enumLabel(form.concurrency_policy || 'FORBID', CONCURRENCY_POLICY_LABELS) }}</span>
+          <el-select v-else v-model="form.concurrency_policy" clearable class="full">
             <el-option v-for="item in CONCURRENCY_POLICIES" :key="item" :label="enumLabel(item, CONCURRENCY_POLICY_LABELS)" :value="item" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="并发范围">
-          <el-select v-model="form.concurrency_scope" clearable style="width: 220px">
+          <div v-if="concurrencyLocked" class="jc-muted">增量或混合任务固定为禁止并发</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="并发范围">
+          <span v-if="concurrencyLocked">{{ enumLabel(form.concurrency_scope || 'JOB', CONCURRENCY_SCOPE_LABELS) }}</span>
+          <el-select v-else v-model="form.concurrency_scope" clearable class="full">
             <el-option v-for="item in CONCURRENCY_SCOPES" :key="item" :label="enumLabel(item, CONCURRENCY_SCOPE_LABELS)" :value="item" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="最大并发 / 队列">
-          <el-input-number v-model="form.max_concurrency" :min="0" :controls="false" />
-          <span class="inline-gap" />
-          <el-input-number v-model="form.queue_max" :min="0" :controls="false" />
-        </el-form-item>
-        <el-form-item label="错过触发策略">
-          <el-select v-model="form.misfire_policy" clearable style="width: 220px">
-            <el-option v-for="item in MISFIRE_POLICIES" :key="item" :label="enumLabel(item, MISFIRE_POLICY_LABELS)" :value="item" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="错过触发阈值(秒)">
-          <el-input-number v-model="form.misfire_threshold_seconds" :min="0" :controls="false" />
-        </el-form-item>
-        <el-form-item label="追赶上限">
-          <el-input-number v-model="form.catch_up_max" :min="0" :controls="false" />
-        </el-form-item>
-        <el-form-item label="派发策略">
-          <el-select v-model="form.dispatch_strategy" clearable style="width: 220px">
+        </el-descriptions-item>
+        <el-descriptions-item label="最大并发">
+          <span v-if="concurrencyLocked">{{ form.max_concurrency ?? 1 }}</span>
+          <el-input-number v-else v-model="form.max_concurrency" :min="1" :controls="false" class="full" />
+        </el-descriptions-item>
+        <el-descriptions-item label="队列上限">
+          <el-input-number v-model="form.queue_max" :min="0" :controls="false" class="full" />
+        </el-descriptions-item>
+        <el-descriptions-item label="错过触发策略">
+          <span>{{ enumLabel(form.misfire_policy || 'SKIP', MISFIRE_POLICY_LABELS) }}</span>
+          <div class="jc-muted">由任务补偿方式决定</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="错过触发阈值(秒)">
+          <el-input-number v-model="form.misfire_threshold_seconds" :min="0" :controls="false" class="full" />
+        </el-descriptions-item>
+        <el-descriptions-item label="派发策略" :span="2">
+          <el-select v-model="form.dispatch_strategy" clearable class="full">
             <el-option v-for="item in DISPATCH_STRATEGIES" :key="item" :label="enumLabel(item, DISPATCH_STRATEGY_LABELS)" :value="item" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="默认参数">
+        </el-descriptions-item>
+        <el-descriptions-item label="默认参数">
           <SchemaParamsForm
             ref="paramsEditor"
             v-model="form.defaultParams"
@@ -144,11 +156,12 @@
             label="默认参数"
           />
           <el-checkbox v-if="editing" v-model="form.clearParams">清空默认参数</el-checkbox>
-        </el-form-item>
-        <el-form-item label="重试退避">
-          <JsonEditor ref="backoffEditor" v-model="form.retryBackoffText" clearable empty-as="null" label="重试退避" />
-        </el-form-item>
-      </el-form>
+        </el-descriptions-item>
+        <el-descriptions-item label="重试退避">
+          <span class="jc-code">{{ form.retryBackoffText || '固定 60 秒' }}</span>
+          <div class="jc-muted">由任务声明，不能修改</div>
+        </el-descriptions-item>
+      </el-descriptions>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSubmit">保存</el-button>
@@ -158,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { schedulesApi } from '@/api'
@@ -166,7 +179,6 @@ import {
   CONCURRENCY_POLICIES,
   CONCURRENCY_SCOPES,
   DISPATCH_STRATEGIES,
-  MISFIRE_POLICIES,
   type CreateScheduleInput,
   type JobView,
   type JsonObject,
@@ -184,12 +196,19 @@ import {
 } from '@/utils/labels'
 import { prettyJson } from '@/utils/json'
 import { formatTime } from '@/utils/time'
-import JsonEditor from '@/components/JsonEditor.vue'
 import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
 import JobCronPolicy from '@/components/JobCronPolicy.vue'
 import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema } from '@/utils/paramsSchema'
 
 const props = defineProps<{ serviceId: string; jobId: string; job?: JobView | null; paramsSchema?: JsonObject | null }>()
+const concurrencyLocked = computed(
+  () => props.job?.data_scope === 'incremental' || props.job?.data_scope === 'mixed',
+)
+
+function timeoutText(seconds?: number) {
+  if (!seconds) return '不超时'
+  return `${seconds} 秒`
+}
 const emit = defineEmits<{ updated: [] }>()
 const router = useRouter()
 const loading = ref(false)
@@ -204,7 +223,6 @@ const enabled = ref('')
 const visible = ref(false)
 const editing = ref<ScheduleView | null>(null)
 const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
-const backoffEditor = ref<InstanceType<typeof JsonEditor>>()
 
 const form = reactive({
   code: '',
@@ -288,15 +306,15 @@ function resetForm() {
   form.manual_enabled = true
   form.cron_expression = ''
   form.timezone = 'Asia/Shanghai'
-  form.timeout_seconds = undefined
-  form.max_retries = undefined
-  form.concurrency_policy = ''
-  form.concurrency_scope = ''
-  form.max_concurrency = undefined
+  form.timeout_seconds = props.job?.default_timeout_seconds ?? 0
+  form.max_retries = props.job?.compensation === 'builtin' ? 3 : 0
+  form.concurrency_policy = concurrencyLocked.value ? 'FORBID' : ''
+  form.concurrency_scope = concurrencyLocked.value ? 'JOB' : ''
+  form.max_concurrency = concurrencyLocked.value ? 1 : undefined
   form.queue_max = undefined
-  form.misfire_policy = ''
+  form.misfire_policy = props.job?.compensation === 'builtin' ? 'FIRE_ONCE' : 'SKIP'
   form.misfire_threshold_seconds = undefined
-  form.catch_up_max = undefined
+  form.catch_up_max = 10
   form.dispatch_strategy = ''
   form.defaultParams = null
   form.retryBackoffText = ''
@@ -346,10 +364,8 @@ async function onSubmit() {
     return
   }
   let defaultParams
-  let retryBackoff
   try {
     defaultParams = paramsEditor.value?.validate() ?? null
-    retryBackoff = backoffEditor.value?.validate() ?? null
   } catch {
     return
   }
@@ -362,22 +378,17 @@ async function onSubmit() {
         enabled: form.enabled,
         manual_enabled: form.manual_enabled,
         timezone: form.timezone || undefined,
-        timeout_seconds: form.timeout_seconds,
-        max_retries: form.max_retries,
-        concurrency_policy: form.concurrency_policy || undefined,
-        concurrency_scope: form.concurrency_scope || undefined,
-        max_concurrency: form.max_concurrency,
+        concurrency_policy: concurrencyLocked.value ? undefined : form.concurrency_policy || undefined,
+        concurrency_scope: concurrencyLocked.value ? undefined : form.concurrency_scope || undefined,
+        max_concurrency: concurrencyLocked.value ? undefined : form.max_concurrency,
         queue_max: form.queue_max,
-        misfire_policy: form.misfire_policy || undefined,
         misfire_threshold_seconds: form.misfire_threshold_seconds,
-        catch_up_max: form.catch_up_max,
         dispatch_strategy: form.dispatch_strategy || undefined,
       }
       if (form.clearCron) body.clear_cron_expression = true
       else if (form.cron_expression) body.cron_expression = form.cron_expression
       if (form.clearParams) body.clear_default_params = true
       else if (defaultParams) body.default_params = defaultParams
-      if (retryBackoff) body.retry_backoff = retryBackoff
       await schedulesApi.patch(props.serviceId, props.jobId, editing.value.id, body)
       ElMessage.success('已保存（版本号已递增）')
     } else {
@@ -389,16 +400,11 @@ async function onSubmit() {
         cron_expression: form.cron_expression || undefined,
         timezone: form.timezone || undefined,
         default_params: defaultParams ?? undefined,
-        timeout_seconds: form.timeout_seconds,
-        max_retries: form.max_retries,
-        retry_backoff: retryBackoff ?? undefined,
-        concurrency_policy: form.concurrency_policy || undefined,
-        concurrency_scope: form.concurrency_scope || undefined,
-        max_concurrency: form.max_concurrency,
+        concurrency_policy: concurrencyLocked.value ? undefined : form.concurrency_policy || undefined,
+        concurrency_scope: concurrencyLocked.value ? undefined : form.concurrency_scope || undefined,
+        max_concurrency: concurrencyLocked.value ? undefined : form.max_concurrency,
         queue_max: form.queue_max,
-        misfire_policy: form.misfire_policy || undefined,
         misfire_threshold_seconds: form.misfire_threshold_seconds,
-        catch_up_max: form.catch_up_max,
         dispatch_strategy: form.dispatch_strategy || undefined,
       }
       await schedulesApi.create(props.serviceId, props.jobId, body)
@@ -452,7 +458,15 @@ onMounted(() => {
 <style scoped>
 .name { font-weight: 600; }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
-.inline-gap { display: inline-block; width: 16px; }
 .cron-bar { margin-bottom: 16px; padding: 16px 18px; }
 .cron-hint { margin-top: 6px; line-height: 1.5; }
+.schedule-desc :deep(.el-descriptions__label) {
+  font-weight: 500;
+}
+.req::before {
+  content: '*';
+  margin-right: 4px;
+  color: var(--el-color-danger);
+}
+.full { width: 100%; }
 </style>

@@ -34,9 +34,6 @@
         <el-form-item label="参数">
           <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" label="参数" />
         </el-form-item>
-        <el-form-item label="幂等键">
-          <el-input v-model="idempotencyKey" placeholder="可选，幂等键" />
-        </el-form-item>
         <el-form-item label="指定实例">
           <el-select
             v-model="instanceId"
@@ -122,7 +119,6 @@ const recentList = ref<ExecutionView[]>([])
 const loadingList = ref(false)
 const prefillId = ref('')
 const params = ref<JsonObject>({})
-const idempotencyKey = ref('')
 const instanceId = ref('')
 const lookupId = ref('')
 const triggering = ref(false)
@@ -238,7 +234,6 @@ async function onTrigger() {
   try {
     const result = await executionsApi.trigger(props.serviceId, props.jobId, {
       params: params ?? {},
-      idempotency_key: idempotencyKey.value.trim() || undefined,
       instance_id: instanceId.value.trim() || undefined,
     })
     session.rememberExecution({
@@ -246,10 +241,10 @@ async function onTrigger() {
       jobId: props.jobId,
       executionId: result.execution_id,
       status: result.status,
-      message: result.message || (result.idempotent_replay ? '幂等重放' : ''),
+      message: result.message || (result.idempotent_replay ? '已打开已有执行' : ''),
       triggeredAt: new Date().toISOString(),
     })
-    ElMessage.success(result.idempotent_replay ? '命中幂等，已打开原执行' : '已触发')
+    ElMessage.success(result.idempotent_replay ? '已打开已有执行' : '已触发')
     void loadRecent()
     go(result.execution_id)
   } catch (err) {

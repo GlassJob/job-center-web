@@ -55,6 +55,10 @@ export interface ScheduleSummary {
   enabled: boolean
   cron_expression?: string
   timezone?: string
+  timeout_seconds?: number
+  max_retries?: number
+  misfire_policy?: string
+  concurrency_policy?: string
   next_fire_at?: string | null
   last_fire_at?: string | null
 }
@@ -67,6 +71,8 @@ export interface JobView {
   code: string
   name: string
   description?: string
+  data_scope?: string
+  compensation?: string
   enabled: boolean
   language?: string
   handler?: string
@@ -102,15 +108,12 @@ export interface CreateJobInput {
   name: string
   description?: string
   enabled?: boolean
-  default_timeout_seconds?: number
 }
 
 export interface PatchJobInput {
   name?: string
   description?: string
   enabled?: boolean
-  idempotency_verified?: boolean
-  default_timeout_seconds?: number
   executor_cron_priority?: boolean
 }
 

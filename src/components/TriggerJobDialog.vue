@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     :title="`执行一次 · ${jobName || '任务'}`"
-    width="640px"
+    width="760px"
     destroy-on-close
     @close="emit('update:modelValue', false)"
   >
@@ -36,9 +36,6 @@
       </el-form-item>
       <el-form-item label="参数">
         <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" label="参数" />
-      </el-form-item>
-      <el-form-item label="幂等键">
-        <el-input v-model="idempotencyKey" placeholder="可选，幂等键" />
       </el-form-item>
       <el-form-item label="指定实例">
         <el-select
@@ -100,7 +97,6 @@ const recent = ref<ExecutionView[]>([])
 const instances = ref<InstanceView[]>([])
 const prefillId = ref('')
 const params = ref<JsonObject>({})
-const idempotencyKey = ref('')
 const instanceId = ref('')
 const triggering = ref(false)
 const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
@@ -163,7 +159,6 @@ async function applyPrefill(value: string) {
 async function load() {
   prefillId.value = ''
   params.value = emptyParams()
-  idempotencyKey.value = ''
   instanceId.value = ''
   try {
     const res = await schedulesApi.list(props.serviceId, props.jobId, { page: 1, limit: 50 })
@@ -196,7 +191,6 @@ async function onTrigger() {
   try {
     const result = await executionsApi.trigger(props.serviceId, props.jobId, {
       params: params ?? {},
-      idempotency_key: idempotencyKey.value.trim() || undefined,
       instance_id: instanceId.value.trim() || undefined,
     })
     session.rememberExecution({
@@ -204,10 +198,10 @@ async function onTrigger() {
       jobId: props.jobId,
       executionId: result.execution_id,
       status: result.status,
-      message: result.message || (result.idempotent_replay ? '幂等重放' : ''),
+      message: result.message || (result.idempotent_replay ? '已打开已有执行' : ''),
       triggeredAt: new Date().toISOString(),
     })
-    ElMessage.success(result.idempotent_replay ? '命中幂等，已打开原执行' : '已触发')
+    ElMessage.success(result.idempotent_replay ? '已打开已有执行' : '已触发')
     emit('triggered', result.execution_id)
     emit('update:modelValue', false)
     if (props.jumpOnSuccess !== false) {

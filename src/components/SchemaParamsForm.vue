@@ -1,90 +1,19 @@
 <template>
   <div class="schema-params">
-    <template v-if="fields">
+    <template v-if="formSchema">
       <div class="bar">
         <span class="label">{{ label }}</span>
         <span class="spacer" />
         <el-button v-if="clearable" link type="primary" @click="clear">清空</el-button>
       </div>
-      <div class="fields">
-        <div v-for="field in fields" :key="field.name" class="field">
-          <label class="field-label">
-            <span>{{ field.title || field.name }}</span>
-            <span v-if="field.required" class="req">*</span>
-          </label>
-          <el-select
-            v-if="isChoiceArray(field)"
-            :model-value="arrayValue(field)"
-            multiple
-            clearable
-            filterable
-            collapse-tags
-            collapse-tags-tooltip
-            :max-collapse-tags="8"
-            :placeholder="field.description || '请选择'"
-            style="width: 100%"
-            @update:model-value="(v: JsonValue[] | undefined) => setArray(field, v)"
-          >
-            <el-option
-              v-for="item in arrayOptions(field)"
-              :key="String(item)"
-              :label="String(item)"
-              :value="item"
-            />
-          </el-select>
-          <el-input-tag
-            v-else-if="field.type === 'array'"
-            :model-value="arrayTags(field)"
-            :delimiter="arrayDelimiter"
-            :placeholder="field.description || '回车添加，逗号或空格分隔'"
-            save-on-blur
-            clearable
-            collapse-tags
-            collapse-tags-tooltip
-            :max-collapse-tags="8"
-            style="width: 100%"
-            @update:model-value="(v: string[]) => setArrayTags(field, v)"
-          />
-          <el-select
-            v-else-if="field.enumValues"
-            :model-value="enumValue(field)"
-            clearable
-            filterable
-            :placeholder="field.description || '请选择'"
-            style="width: 100%"
-            @update:model-value="(v: JsonValue | undefined) => setField(field.name, v ?? undefined)"
-          >
-            <el-option
-              v-for="item in field.enumValues"
-              :key="String(item)"
-              :label="String(item)"
-              :value="item"
-            />
-          </el-select>
-          <el-switch
-            v-else-if="field.type === 'boolean'"
-            :model-value="boolValue(field)"
-            @change="(v: boolean | string | number) => setField(field.name, Boolean(v))"
-          />
-          <el-input-number
-            v-else-if="field.type === 'integer' || field.type === 'number'"
-            :model-value="numberValue(field)"
-            :step="field.type === 'integer' ? 1 : undefined"
-            :precision="field.type === 'integer' ? 0 : undefined"
-            :controls="false"
-            style="width: 100%"
-            @update:model-value="(v: number | undefined) => setField(field.name, v ?? undefined)"
-          />
-          <el-input
-            v-else
-            :model-value="stringValue(field)"
-            :placeholder="field.description || ''"
-            @update:model-value="(v: string) => setField(field.name, v)"
-          />
-          <div v-if="field.description" class="desc">{{ field.description }}</div>
-          <div v-if="errors[field.name]" class="err">{{ errors[field.name] }}</div>
-        </div>
-      </div>
+      <VueForm
+        v-model="formData"
+        :schema="formSchema"
+        :form-footer="formFooter"
+        :form-props="formProps"
+        @form-mounted="onFormMounted"
+      />
+      <div v-if="error" class="err">{{ error }}</div>
     </template>
     <JsonEditor
       v-else
@@ -98,16 +27,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import type { JsonObject, JsonValue } from '@/api/types'
+import { computed, ref, watch } from 'vue'
+import VueForm, { schemaValidate } from '@lljj/vue3-form-element'
+import type { JsonObject } from '@/api/types'
 import JsonEditor from '@/components/JsonEditor.vue'
 import { prettyJson } from '@/utils/json'
-import {
-  isEmptyParams,
-  parseParamsSchema,
-  validateSchemaParams,
-  type ParamSchemaField,
-} from '@/utils/paramsSchema'
+import { isEmptyParams } from '@/utils/paramsSchema'
 
 const props = withDefaults(
   defineProps<{
@@ -127,136 +52,116 @@ const props = withDefaults(
 const model = defineModel<JsonObject | null>({ default: null })
 const jsonEditor = ref<InstanceType<typeof JsonEditor>>()
 const jsonText = ref('')
-const errors = reactive<Record<string, string>>({})
+const formData = ref<JsonObject>({})
+const error = ref('')
+const formFooter = { show: false }
+const formProps = { labelPosition: 'top' as const, labelSuffix: '' }
 
-const fields = computed(() => parseParamsSchema(props.schema))
-const arrayDelimiter = /[,，\s]+/
+type UiForm = { validate: () => Promise<boolean> }
+let uiForm: UiForm | null = null
+let syncing = false
 
-function clearErrors() {
-  for (const key of Object.keys(errors)) delete errors[key]
+const formSchema = computed(() => {
+  const schema = props.schema
+  if (!schema || Array.isArray(schema)) return null
+  const properties = schema.properties
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties)) return null
+  if (Object.keys(properties).length === 0) return null
+  return schema
+})
+
+function isObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function currentObject(): JsonObject {
-  return model.value && typeof model.value === 'object' && !Array.isArray(model.value) ? { ...model.value } : {}
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
 }
 
-function setField(name: string, value: JsonValue | undefined) {
-  const next = currentObject()
-  if (value === undefined) delete next[name]
-  else next[name] = value
-  delete errors[name]
-  model.value = next
+function onFormMounted(form: UiForm) {
+  uiForm = form
 }
 
-function enumValue(field: ParamSchemaField): JsonValue | undefined {
-  const value = currentObject()[field.name]
-  return value === undefined ? undefined : value
-}
-
-function boolValue(field: ParamSchemaField): boolean {
-  return currentObject()[field.name] === true
-}
-
-function numberValue(field: ParamSchemaField): number | undefined {
-  const value = currentObject()[field.name]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function stringValue(field: ParamSchemaField): string {
-  const value = currentObject()[field.name]
-  return typeof value === 'string' ? value : value == null ? '' : String(value)
-}
-
-function isChoiceArray(field: ParamSchemaField): boolean {
-  return field.type === 'array' && (field.enumValues !== undefined || field.itemType === 'boolean')
-}
-
-function arrayOptions(field: ParamSchemaField): JsonValue[] {
-  if (field.type !== 'array') return []
-  if (field.enumValues) return field.enumValues
-  if (field.itemType === 'boolean') return [true, false]
-  return []
-}
-
-function arrayValue(field: ParamSchemaField): JsonValue[] {
-  const value = currentObject()[field.name]
-  return Array.isArray(value) ? value : []
-}
-
-function arrayTags(field: ParamSchemaField): string[] {
-  return arrayValue(field).map((item) => String(item))
-}
-
-function setArray(field: ParamSchemaField, value: JsonValue[] | undefined) {
-  setField(field.name, value?.length ? value : undefined)
-}
-
-function coerceArrayItem(raw: string, itemType: 'string' | 'number' | 'integer' | 'boolean'): JsonValue {
-  const text = raw.trim()
-  if (itemType === 'string') return text
-  if (itemType === 'boolean') {
-    if (text === 'true') return true
-    if (text === 'false') return false
-    return text
-  }
-  if (itemType === 'integer') {
-    if (/^-?\d+$/.test(text)) {
-      const parsed = Number(text)
-      if (Number.isSafeInteger(parsed)) return parsed
+function omitEmptyOptional(schema: JsonObject, value: JsonObject): JsonObject {
+  const properties = schema.properties
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties)) return { ...value }
+  const required = new Set(Array.isArray(schema.required) ? schema.required.filter((item) => typeof item === 'string') : [])
+  const next: JsonObject = { ...value }
+  for (const [key, spec] of Object.entries(properties)) {
+    if (required.has(key) || !spec || typeof spec !== 'object' || Array.isArray(spec)) continue
+    const current = next[key]
+    const type = spec.type
+    const minItems = spec.minItems
+    if (type === 'array' && Array.isArray(current) && current.length === 0 && !(typeof minItems === 'number' && minItems > 0)) {
+      delete next[key]
+    } else if ((type === 'string' || type === undefined) && current === '') {
+      delete next[key]
     }
-    return text
   }
-  if (text !== '' && Number.isFinite(Number(text))) return Number(text)
-  return text
-}
-
-function setArrayTags(field: ParamSchemaField, tags: string[]) {
-  if (field.type !== 'array') return
-  const items = tags
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== '')
-    .map((tag) => coerceArrayItem(tag, field.itemType))
-  setField(field.name, items.length ? items : undefined)
-}
-
-function syncJsonText() {
-  if (fields.value) return
-  jsonText.value = model.value == null ? '' : prettyJson(model.value) || '{}'
-}
-
-function clear() {
-  clearErrors()
-  model.value = props.emptyAs === 'null' ? null : {}
-  if (!fields.value) jsonText.value = ''
+  return next
 }
 
 watch(
-  () => [fields.value, model.value] as const,
-  () => {
-    syncJsonText()
+  model,
+  (value) => {
+    if (!formSchema.value) {
+      jsonText.value = value == null ? '' : prettyJson(value) || '{}'
+      return
+    }
+    if (syncing) return
+    const next = isObject(value) ? value : {}
+    if (sameJson(next, formData.value)) return
+    formData.value = { ...next }
   },
   { immediate: true, deep: true },
 )
 
+watch(
+  formData,
+  (value) => {
+    if (!formSchema.value || syncing) return
+    if (sameJson(value, model.value ?? {})) return
+    syncing = true
+    model.value = value
+    syncing = false
+  },
+  { deep: true },
+)
+
+function clear() {
+  error.value = ''
+  formData.value = {}
+  model.value = props.emptyAs === 'null' ? null : {}
+  if (!formSchema.value) jsonText.value = ''
+}
+
 function validate(): JsonObject | null {
-  clearErrors()
-  if (fields.value) {
-    const raw = currentObject()
-    if (props.emptyAs === 'null' && isEmptyParams(raw)) {
-      model.value = null
-      return null
-    }
-    const result = validateSchemaParams(fields.value, raw, props.label)
-    if (result.errors.length) {
-      for (const item of result.errors) errors[item.name] = item.message
-      throw new Error(result.errors[0]?.message || '参数无效')
-    }
-    model.value = result.value
-    return result.value
+  error.value = ''
+  if (!formSchema.value) {
+    const parsed = jsonEditor.value?.validate() ?? (props.emptyAs === 'null' ? null : {})
+    model.value = parsed
+    return parsed
   }
-  const parsed = jsonEditor.value?.validate() ?? (props.emptyAs === 'null' ? null : {})
-  model.value = parsed
-  return parsed
+  const value = omitEmptyOptional(formSchema.value, isObject(formData.value) ? formData.value : {})
+  let valid = false
+  try {
+    valid = schemaValidate.isValid(formSchema.value, value)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '参数结构无法校验'
+    throw new Error(error.value)
+  }
+  if (!valid) {
+    void uiForm?.validate().catch(() => undefined)
+    error.value = '参数不符合结构'
+    throw new Error(error.value)
+  }
+  if (props.emptyAs === 'null' && isEmptyParams(value)) {
+    model.value = null
+    return null
+  }
+  model.value = value
+  formData.value = value
+  return value
 }
 
 defineExpose({ validate })
@@ -279,26 +184,11 @@ defineExpose({ validate })
 .spacer {
   flex: 1;
 }
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.schema-params :deep(.genFromComponent) {
+  width: 100%;
 }
-.field-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--jc-text, inherit);
-}
-.req {
-  color: var(--jc-danger);
-}
-.desc {
-  margin-top: 4px;
-  color: var(--jc-text-muted, var(--jc-text-secondary));
-  font-size: 12px;
+.schema-params :deep(.el-form-item) {
+  margin-bottom: 12px;
 }
 .err {
   margin-top: 4px;

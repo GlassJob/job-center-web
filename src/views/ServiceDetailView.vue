@@ -37,7 +37,12 @@
             </div>
             <div class="jc-card info">
               <h3 class="jc-section-title">执行器健康</h3>
-              <p class="reserved-hint">在线 {{ service.online_instance_count ?? service.instance_counts?.ONLINE ?? 0 }} / 共 {{ service.instance_count || 0 }}</p>
+              <p class="reserved-hint">
+                <template v-for="(item, index) in instanceCountParts" :key="item.key">
+                  <span v-if="index"> · </span>{{ item.label }} {{ item.count }}
+                </template>
+                <span> · 共 {{ service.instance_count || 0 }}</span>
+              </p>
               <div class="inst-pills">
                 <StatusTag
                   v-for="item in service.unhealthy_instances || []"
@@ -106,20 +111,20 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { OfficeBuilding } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 import { servicesApi } from '@/api'
-import type { ServiceDetail } from '@/api/types'
-import { confirmDelete, toastError } from '@/utils/feedback'
-import { formatTimeTzLabel } from '@/utils/time'
-import { useCrumbsStore } from '@/stores/crumbs'
+import type { OverviewInstanceCounts, ServiceDetail } from '@/api/types'
 import EntityHeader from '@/components/EntityHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
-import ServiceJobsPanel from '@/views/panels/ServiceJobsPanel.vue'
+import { useCrumbsStore } from '@/stores/crumbs'
+import { confirmDelete, toastError } from '@/utils/feedback'
+import { formatTimeTzLabel } from '@/utils/time'
 import ServiceCredentialsPanel from '@/views/panels/ServiceCredentialsPanel.vue'
 import ServiceInstancesPanel from '@/views/panels/ServiceInstancesPanel.vue'
+import ServiceJobsPanel from '@/views/panels/ServiceJobsPanel.vue'
+import { OfficeBuilding } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
@@ -130,6 +135,23 @@ const service = ref<ServiceDetail | null>(null)
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const editForm = reactive({ name: '', description: '', status: 'ACTIVE' })
+
+const instanceCountOrder: Array<[keyof OverviewInstanceCounts, string]> = [
+  ['ONLINE', '在线'],
+  ['REGISTERING', '注册中'],
+  ['SUSPECT', '疑似离线'],
+  ['DRAINING', '正在下线'],
+  ['OFFLINE', '离线'],
+]
+
+const instanceCountParts = computed(() => {
+  const counts = service.value?.instance_counts
+  const parts = instanceCountOrder
+    .map(([key, label]) => ({ key, label, count: counts?.[key] ?? 0 }))
+    .filter((item) => item.count > 0)
+  if (parts.length) return parts
+  return [{ key: 'ONLINE', label: '在线', count: service.value?.online_instance_count ?? 0 }]
+})
 
 const serviceId = () => route.params.serviceId as string
 

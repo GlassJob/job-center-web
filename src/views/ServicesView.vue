@@ -37,11 +37,13 @@
             </el-button>
           </template>
         </el-table-column>
-        <el-table-column label="实例" width="90">
+        <el-table-column label="执行器" min-width="168">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="$router.push(`/services/${row.id}?tab=instances`)">
-              {{ row.instance_count ?? '—' }}
-            </el-button>
+            <button type="button" class="inst-counts" @click.stop="$router.push(`/services/${row.id}?tab=instances`)">
+              <span v-for="item in instanceCountParts(row)" :key="item.key" class="inst-count">
+                {{ item.label }} {{ item.count }}
+              </span>
+            </button>
           </template>
         </el-table-column>
         <el-table-column label="描述" min-width="180" show-overflow-tooltip>
@@ -111,7 +113,7 @@ import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { servicesApi } from '@/api'
-import type { Service, ServiceDetail } from '@/api/types'
+import type { OverviewInstanceCounts, Service, ServiceDetail } from '@/api/types'
 import { confirmDelete, toastError } from '@/utils/feedback'
 import { formatTime } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
@@ -129,6 +131,23 @@ const keyword = ref('')
 const dialogVisible = ref(false)
 const editing = ref<Service | null>(null)
 const form = reactive({ code: '', name: '', description: '', status: 'ACTIVE' })
+
+const instanceCountOrder: Array<[keyof OverviewInstanceCounts, string]> = [
+  ['ONLINE', '在线'],
+  ['REGISTERING', '注册中'],
+  ['SUSPECT', '疑似离线'],
+  ['DRAINING', '正在下线'],
+  ['OFFLINE', '离线'],
+]
+
+function instanceCountParts(row: ServiceDetail) {
+  const counts = row.instance_counts
+  const parts = instanceCountOrder
+    .map(([key, label]) => ({ key, label, count: counts?.[key] ?? 0 }))
+    .filter((item) => item.count > 0)
+  if (parts.length) return parts
+  return [{ key: 'ONLINE', label: '在线', count: row.online_instance_count ?? 0 }]
+}
 
 function goDetail(row: Service) {
   void router.push(`/services/${row.id}`)
@@ -248,6 +267,21 @@ onUnmounted(() => {
 }
 .name {
   font-weight: 600;
+}
+.inst-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--jc-primary);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.inst-count {
+  white-space: nowrap;
 }
 .pager {
   display: flex;

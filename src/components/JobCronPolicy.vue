@@ -11,20 +11,17 @@
       show-icon
       title="在线实例声明的 Cron 不一致，不会覆盖生效排班"
     />
-    <dl class="jc-kv">
-      <dt>声明值</dt>
-      <dd>
+    <el-descriptions :column="1" border label-width="88px">
+      <el-descriptions-item label="声明值">
         <span v-if="declared" class="jc-code">{{ declared }}</span>
         <span v-else class="jc-muted">{{ job.executor_cron_conflict ? '声明不一致' : '暂无一致声明' }}</span>
-      </dd>
-      <dt>生效值</dt>
-      <dd>
+      </el-descriptions-item>
+      <el-descriptions-item label="生效值">
         <span v-if="effective" class="jc-code">{{ effective }}</span>
         <span v-else class="jc-muted">尚无 default 排班</span>
         <el-tag v-if="differs" size="small" type="warning" effect="plain" class="diff-tag">与声明不同</el-tag>
-      </dd>
-      <dt>允许覆盖</dt>
-      <dd>
+      </el-descriptions-item>
+      <el-descriptions-item label="允许覆盖">
         <el-switch
           :model-value="!!job.executor_cron_priority"
           :loading="saving"
@@ -33,8 +30,8 @@
         <div class="jc-muted hint">
           打开后，所有在线实例声明一致且与生效值不同时，可覆盖 default 排班的 Cron。管理员改过生效 Cron 后，开关会自动关闭。
         </div>
-      </dd>
-    </dl>
+      </el-descriptions-item>
+    </el-descriptions>
   </div>
 </template>
 

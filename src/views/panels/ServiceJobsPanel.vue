@@ -77,12 +77,6 @@
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" />
         </el-form-item>
-        <el-form-item v-if="editing" label="幂等已验证">
-          <el-switch v-model="form.idempotency_verified" />
-        </el-form-item>
-        <el-form-item label="默认超时(秒)">
-          <el-input-number v-model="form.default_timeout_seconds" :min="0" :controls="false" />
-        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -131,8 +125,6 @@ const form = reactive({
   name: '',
   description: '',
   enabled: true,
-  idempotency_verified: false,
-  default_timeout_seconds: 0 as number | undefined,
 })
 
 function goDetail(row: JobView) {
@@ -174,8 +166,6 @@ function openCreate() {
   form.name = ''
   form.description = ''
   form.enabled = true
-  form.idempotency_verified = false
-  form.default_timeout_seconds = undefined
   visible.value = true
 }
 
@@ -185,8 +175,6 @@ function openEdit(row: JobView) {
   form.name = row.name
   form.description = row.description || ''
   form.enabled = row.enabled
-  form.idempotency_verified = row.idempotency_verified
-  form.default_timeout_seconds = row.default_timeout_seconds
   visible.value = true
 }
 
@@ -202,8 +190,6 @@ async function onSubmit() {
         name: form.name.trim(),
         description: form.description,
         enabled: form.enabled,
-        idempotency_verified: form.idempotency_verified,
-        default_timeout_seconds: form.default_timeout_seconds,
       })
     } else {
       await jobsApi.create(props.serviceId, {
@@ -211,7 +197,6 @@ async function onSubmit() {
         name: form.name.trim(),
         description: form.description,
         enabled: form.enabled,
-        default_timeout_seconds: form.default_timeout_seconds,
       })
     }
     ElMessage.success('已保存')
