@@ -198,7 +198,7 @@ import { prettyJson } from '@/utils/json'
 import { formatTime } from '@/utils/time'
 import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
 import JobCronPolicy from '@/components/JobCronPolicy.vue'
-import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema } from '@/utils/paramsSchema'
+import { paramsWithSchemaDefaults } from '@/utils/paramsSchema'
 
 const props = defineProps<{ serviceId: string; jobId: string; job?: JobView | null; paramsSchema?: JsonObject | null }>()
 const concurrencyLocked = computed(
@@ -346,12 +346,9 @@ function openEdit(row: ScheduleView) {
   form.misfire_threshold_seconds = row.misfire_threshold_seconds
   form.catch_up_max = row.catch_up_max
   form.dispatch_strategy = row.dispatch_strategy
-  form.defaultParams = (() => {
-    const fields = parseParamsSchema(props.paramsSchema)
-    const incoming = paramsFromUnknown(row.default_params)
-    if (!row.default_params) return null
-    return fields ? mergeParamsWithSchema(fields, incoming) : incoming
-  })()
+  form.defaultParams = row.default_params
+    ? paramsWithSchemaDefaults(props.paramsSchema, row.default_params)
+    : null
   form.retryBackoffText = prettyJson(row.retry_backoff)
   form.clearCron = false
   form.clearParams = false
@@ -365,7 +362,7 @@ async function onSubmit() {
   }
   let defaultParams
   try {
-    defaultParams = paramsEditor.value?.validate() ?? null
+    defaultParams = (await paramsEditor.value?.validate()) ?? null
   } catch {
     return
   }

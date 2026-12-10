@@ -1,12 +1,11 @@
 <template>
   <div class="jc-datetime-range" :style="{ width, maxWidth: width }">
     <el-date-picker
-      :model-value="modelValue"
+      :model-value="pickerValue"
       type="datetimerange"
       range-separator="至"
       start-placeholder="开始时间"
       end-placeholder="结束时间"
-      value-format="YYYY-MM-DDTHH:mm:ss.SSS[Z]"
       :shortcuts="shortcuts"
       :clearable="clearable"
       style="width: 100%"
@@ -16,9 +15,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { toRfc3339Utc } from '@/utils/time'
+
 export type DateTimeRange = [string, string]
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue?: DateTimeRange | null
     clearable?: boolean
@@ -36,6 +38,15 @@ const emit = defineEmits<{
   change: [value: DateTimeRange | null]
 }>()
 
+/** 选择器按浏览器本地时区展示；对外 v-model 始终是真实 UTC RFC3339。 */
+const pickerValue = computed<[Date, Date] | null>(() => {
+  if (!props.modelValue || props.modelValue.length !== 2) return null
+  const from = new Date(props.modelValue[0])
+  const to = new Date(props.modelValue[1])
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null
+  return [from, to]
+})
+
 function shortcut(days: number): [Date, Date] {
   const end = new Date()
   const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
@@ -51,8 +62,13 @@ const shortcuts = [
   { text: '近 90 天', value: () => shortcut(90) },
 ]
 
-function onUpdate(value: DateTimeRange | null | undefined) {
-  const next = value?.length === 2 ? (value as DateTimeRange) : null
+function onUpdate(value: [Date, Date] | null | undefined) {
+  if (!value || value.length !== 2) {
+    emit('update:modelValue', null)
+    emit('change', null)
+    return
+  }
+  const next: DateTimeRange = [toRfc3339Utc(value[0]), toRfc3339Utc(value[1])]
   emit('update:modelValue', next)
   emit('change', next)
 }

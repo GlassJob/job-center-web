@@ -70,6 +70,8 @@
 | `@vueuse/metadata` | 15.0.0 | MIT |
 | `@vueuse/shared` | 15.0.0 | MIT |
 | `acorn` | 8.19.0 | MIT |
+| `ajv` | 8.20.0 | MIT |
+| `ajv-formats` | 3.0.1 | MIT |
 | `alien-signals` | 3.2.1 | MIT |
 | `ast-kit` | 2.2.0, 3.0.1 | MIT |
 | `ast-walker-scope` | 0.10.0 | MIT |
@@ -80,12 +82,16 @@
 | `csstype` | 3.2.3 | MIT |
 | `dayjs` | 1.11.23 | MIT |
 | `detect-libc` | 2.1.2 | Apache-2.0 |
+| `echarts` | 6.1.0 | Apache-2.0 |
 | `element-plus` | 2.14.8 | MIT |
 | `entities` | 7.0.1 | BSD-2-Clause |
 | `estree-walker` | 2.0.2, 3.0.3 | MIT |
 | `exsolve` | 1.2.0 | MIT |
+| `fast-deep-equal` | 3.1.3 | MIT |
+| `fast-uri` | 3.1.9 | BSD-3-Clause |
 | `fdir` | 6.5.0 | MIT |
 | `hookable` | 5.5.3 | MIT |
+| `json-schema-traverse` | 1.0.0 | MIT |
 | `lightningcss` | 1.33.0 | MPL-2.0 |
 | `lightningcss-linux-x64-gnu` | 1.33.0 | MPL-2.0 |
 | `local-pkg` | 1.2.1 | MIT |
@@ -110,6 +116,7 @@
 | `postcss` | 8.5.32 | MIT |
 | `quansync` | 0.2.11 | MIT |
 | `readdirp` | 5.1.1 | MIT |
+| `require-from-string` | 2.0.2 | MIT |
 | `rolldown` | 1.2.18 | MIT |
 | `scule` | 1.3.0 | MIT |
 | `source-map-js` | 1.2.2 | BSD-3-Clause |

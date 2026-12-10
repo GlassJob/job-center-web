@@ -81,7 +81,7 @@ import type { ExecutionView, InstanceView, JsonObject, ScheduleView } from '@/ap
 import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
 import { useSessionStore } from '@/stores/session'
 import { toastError } from '@/utils/feedback'
-import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema, schemaDefaultParams } from '@/utils/paramsSchema'
+import { paramsWithSchemaDefaults } from '@/utils/paramsSchema'
 import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import { ElMessage } from 'element-plus'
@@ -137,14 +137,11 @@ function executionLabel(item: ExecutionView) {
 }
 
 function emptyParams(): JsonObject {
-  const fields = parseParamsSchema(props.paramsSchema)
-  return fields ? schemaDefaultParams(fields) : {}
+  return paramsWithSchemaDefaults(props.paramsSchema)
 }
 
 function paramsFromPrefill(raw: unknown): JsonObject {
-  const fields = parseParamsSchema(props.paramsSchema)
-  const incoming = paramsFromUnknown(raw)
-  return fields ? mergeParamsWithSchema(fields, incoming) : incoming
+  return paramsWithSchemaDefaults(props.paramsSchema, raw)
 }
 
 async function applyPrefill(value: string) {
@@ -195,7 +192,7 @@ async function load() {
 async function onTrigger() {
   let params
   try {
-    params = paramsEditor.value?.validate()
+    params = await paramsEditor.value?.validate()
   } catch {
     return
   }

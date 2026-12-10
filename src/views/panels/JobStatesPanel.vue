@@ -54,7 +54,15 @@
           <el-input v-model="form.key" placeholder="例如 cursor" />
         </el-form-item>
         <el-form-item label="值">
-          <JsonEditor ref="valueEditor" v-model="form.valueText" label="游标值" />
+          <JsonSchemaForm
+            :key="formKey"
+            ref="valueEditor"
+            v-model="form.value"
+            :schema="looseSchema"
+            mode="json"
+            show-mode-switch
+            label-position="top"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -70,11 +78,13 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { statesApi } from '@/api'
-import type { JobStateView } from '@/api/types'
+import type { JsonObject, JobStateView } from '@/api/types'
 import { confirmHardOnly, handleConflict, toastError } from '@/utils/feedback'
-import { prettyJson } from '@/utils/json'
 import { formatTime } from '@/utils/time'
-import JsonEditor from '@/components/JsonEditor.vue'
+import { JsonSchemaForm } from '@/components/schema-form'
+import type { Schema } from '@/components/schema-form'
+
+const looseSchema: Schema = { type: 'object', additionalProperties: true }
 
 const props = defineProps<{ serviceId: string; jobId: string }>()
 const router = useRouter()
@@ -87,8 +97,17 @@ const limit = ref(20)
 const keyword = ref('')
 const visible = ref(false)
 const editing = ref<JobStateView | null>(null)
-const valueEditor = ref<InstanceType<typeof JsonEditor>>()
-const form = reactive({ key: '', valueText: '{\n  \n}' })
+const formKey = ref(0)
+const valueEditor = ref<{
+  validate: () => Promise<{ valid: boolean }>
+  getData: () => unknown
+} | null>(null)
+const form = reactive<{ key: string; value: JsonObject }>({ key: '', value: {} })
+
+function asObject(value: unknown): JsonObject | null {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value as JsonObject
+  return null
+}
 
 async function fetchList() {
   loading.value = true
@@ -115,24 +134,23 @@ function reload() {
 function openCreate() {
   editing.value = null
   form.key = ''
-  form.valueText = '{\n  \n}'
+  form.value = {}
+  formKey.value += 1
   visible.value = true
 }
 
 function openEdit(row: JobStateView) {
   editing.value = row
   form.key = row.key
-  form.valueText = prettyJson(row.value) || '{}'
+  form.value = asObject(row.value) ?? {}
+  formKey.value += 1
   visible.value = true
 }
 
 async function onSubmit() {
-  let value
-  try {
-    value = valueEditor.value?.validate()
-  } catch {
-    return
-  }
+  const result = await valueEditor.value?.validate()
+  if (!result?.valid) return
+  const value = asObject(valueEditor.value?.getData())
   if (!value) {
     ElMessage.warning('值必须是 JSON 对象')
     return
