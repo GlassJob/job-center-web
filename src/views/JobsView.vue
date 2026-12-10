@@ -12,7 +12,16 @@
       title="调度筛选会在当前搜索条件下检查前 100 条任务。"
     />
 
-    <div class="jc-card table-card">
+    <div class="jc-card table-card split">
+      <DirectoryTree
+        v-if="serviceId"
+        :nodes="directories"
+        v-model="directoryId"
+        @create="onCreateDirectory"
+        @rename="onRenameDirectory"
+        @remove="onRemoveDirectory"
+      />
+      <div class="split-main">
       <div class="jc-toolbar">
         <el-select
           v-model="serviceId"
@@ -99,6 +108,9 @@
             <span v-else class="placeholder">—</span>
           </template>
         </el-table-column>
+        <el-table-column label="目录" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.directory_path || '未归类' }}</template>
+        </el-table-column>
         <el-table-column label="启用" width="80">
           <template #default="{ row }">
             <el-switch
@@ -129,6 +141,7 @@
           :page-sizes="[10, 20, 50]"
         />
       </div>
+      </div>
     </div>
 
     <TriggerJobDialog
@@ -136,6 +149,7 @@
       :service-id="triggerTarget?.service_id || ''"
       :job-id="triggerTarget?.id || ''"
       :job-name="triggerTarget?.name"
+      :service-name="triggerTarget?.service_name || triggerTarget?.service_code"
       :params-schema="triggerTarget?.params_schema"
     />
   </div>
@@ -145,14 +159,15 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { jobsApi, servicesApi } from '@/api'
-import type { JobView, ScheduleSummary, ServiceDetail } from '@/api/types'
-import { toastError } from '@/utils/feedback'
+import { directoriesApi, jobsApi, servicesApi } from '@/api'
+import type { DirectoryNode, JobView, ScheduleSummary, ServiceDetail } from '@/api/types'
+import { confirmAction, toastError } from '@/utils/feedback'
 import { primarySchedule, scheduleSummary } from '@/utils/schedule'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
+import DirectoryTree from '@/components/DirectoryTree.vue'
 
 const enabledChips = [
   { value: '', label: '全部' },
@@ -168,6 +183,8 @@ const total = ref(0)
 const loading = ref(false)
 const scheduleLimited = ref(false)
 const serviceId = ref('')
+const directories = ref<DirectoryNode[]>([])
+const directoryId = ref('')
 const keyword = ref('')
 const enabled = ref('')
 const scheduleState = ref('')
@@ -188,6 +205,7 @@ function qstr(value: unknown): string {
 
 function hydrate() {
   serviceId.value = qstr(route.query.service)
+  directoryId.value = qstr(route.query.directory)
   keyword.value = qstr(route.query.q)
   enabled.value = qstr(route.query.enabled)
   scheduleState.value = qstr(route.query.schedule)
@@ -201,6 +219,7 @@ function hydrate() {
 function writeQuery() {
   const query: Record<string, string> = {}
   if (serviceId.value) query.service = serviceId.value
+  if (directoryId.value) query.directory = directoryId.value
   const q = keyword.value.trim()
   if (q) query.q = q
   if (enabled.value) query.enabled = enabled.value
@@ -238,9 +257,10 @@ async function fetchList() {
       service_id: serviceId.value || undefined,
       enabled: enabled.value || undefined,
       status: jobStatus.value || undefined,
+      directory_id: directoryId.value === 'none' ? '' : directoryId.value || undefined,
     }
     if (scheduleState.value) {
-      const key = `${filters.keyword || ''}|${filters.service_id || ''}|${filters.enabled || ''}|${filters.status || ''}|${scheduleState.value}`
+      const key = `${filters.keyword || ''}|${filters.service_id || ''}|${filters.enabled || ''}|${filters.status || ''}|${filters.directory_id ?? ''}|${scheduleState.value}`
       if (scheduleKey !== key || !scheduleRows) {
         const res = await jobsApi.listGlobal({ page: 1, limit: 100, ...filters })
         scheduleKey = key
@@ -307,7 +327,63 @@ async function toggleEnabled(row: JobView, value: boolean) {
   }
 }
 
-watch([serviceId, enabled, scheduleState, jobStatus], () => queueFetch(true))
+async function loadJobDirectories() {
+  if (!serviceId.value) {
+    directories.value = []
+    return
+  }
+  try {
+    directories.value = await directoriesApi.listJobs(serviceId.value)
+  } catch (err) {
+    toastError(err, '加载目录失败')
+  }
+}
+
+async function onCreateDirectory(payload: { name: string; parent_id?: string }) {
+  if (!serviceId.value) return
+  try {
+    await directoriesApi.createJob(serviceId.value, payload)
+    ElMessage.success('已创建目录')
+    await loadJobDirectories()
+  } catch (err) {
+    toastError(err, '创建目录失败')
+  }
+}
+
+async function onRenameDirectory(payload: { id: string; name: string }) {
+  if (!serviceId.value) return
+  try {
+    await directoriesApi.updateJob(serviceId.value, payload.id, { name: payload.name })
+    ElMessage.success('已重命名')
+    await loadJobDirectories()
+    queueFetch(false)
+  } catch (err) {
+    toastError(err, '重命名失败')
+  }
+}
+
+async function onRemoveDirectory(id: string) {
+  if (!serviceId.value) return
+  const ok = await confirmAction('只删除空目录。目录里还有子目录或任务时不会删除。', '删除目录')
+  if (!ok) return
+  try {
+    await directoriesApi.removeJob(serviceId.value, id)
+    ElMessage.success('已删除目录')
+    if (directoryId.value === id) directoryId.value = ''
+    await loadJobDirectories()
+    queueFetch(false)
+  } catch (err) {
+    toastError(err, '删除目录失败')
+  }
+}
+
+watch(serviceId, async (id, prev) => {
+  if (hydrating.value) return
+  if (id !== prev) directoryId.value = ''
+  await loadJobDirectories()
+  queueFetch(true)
+})
+watch([enabled, scheduleState, jobStatus, directoryId], () => queueFetch(true))
 watch(keyword, () => {
   if (hydrating.value) return
   if (keywordTimer) window.clearTimeout(keywordTimer)
@@ -325,6 +401,7 @@ onMounted(async () => {
   } catch {
     services.value = []
   }
+  await loadJobDirectories()
   await fetchList()
   hydrating.value = false
 })
@@ -335,7 +412,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.table-card { padding: 16px 16px 8px; }
+.split { display: flex; align-items: stretch; padding: 0; }
+.split-main { flex: 1; min-width: 0; padding: 16px 16px 8px; }
 .name { font-weight: 600; }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
 .placeholder { color: var(--jc-text-muted); font-size: 12px; }

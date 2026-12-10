@@ -1,5 +1,13 @@
 <template>
-  <div>
+  <div class="job-split">
+    <DirectoryTree
+      :nodes="directories"
+      v-model="directoryId"
+      @create="onCreateDirectory"
+      @rename="onRenameDirectory"
+      @remove="onRemoveDirectory"
+    />
+    <div class="job-main">
     <div class="jc-toolbar">
       <el-input v-model="keyword" clearable placeholder="搜索任务" @keyup.enter="reload" @clear="reload" />
       <el-select v-model="status" clearable placeholder="状态" style="width: 140px" @change="reload">
@@ -22,7 +30,10 @@
           <div class="jc-code">{{ row.code }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="110">
+        <el-table-column label="目录" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.directory_path || '未归类' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
         <template #default="{ row }"><StatusTag :status="row.status" /></template>
       </el-table-column>
       <el-table-column label="启用" width="80">
@@ -62,6 +73,7 @@
         @size-change="reload"
       />
     </div>
+    </div>
 
     <el-dialog v-model="visible" :title="editing ? '编辑任务' : '新建任务'" width="560px">
       <el-form label-width="120px">
@@ -77,6 +89,11 @@
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" />
         </el-form-item>
+        <el-form-item label="目录">
+          <el-select v-model="form.directory_id" clearable filterable placeholder="未归类" style="width: 100%">
+            <el-option v-for="item in directories" :key="item.id" :label="item.path || item.name" :value="item.id" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -89,21 +106,23 @@
       :service-id="serviceId"
       :job-id="triggerJob?.id || ''"
       :job-name="triggerJob?.name"
+      :service-name="triggerJob?.service_name || triggerJob?.service_code"
       :params-schema="triggerJob?.params_schema"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { jobsApi } from '@/api'
-import type { JobView } from '@/api/types'
-import { confirmDelete, toastError } from '@/utils/feedback'
+import { directoriesApi, jobsApi } from '@/api'
+import type { DirectoryNode, JobView } from '@/api/types'
+import { confirmAction, confirmDelete, toastError } from '@/utils/feedback'
 import { formatTime } from '@/utils/time'
 import StatusTag from '@/components/StatusTag.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
+import DirectoryTree from '@/components/DirectoryTree.vue'
 
 const props = defineProps<{ serviceId: string }>()
 const router = useRouter()
@@ -120,11 +139,14 @@ const visible = ref(false)
 const triggerVisible = ref(false)
 const triggerJob = ref<JobView | null>(null)
 const editing = ref<JobView | null>(null)
+const directories = ref<DirectoryNode[]>([])
+const directoryId = ref('')
 const form = reactive({
   code: '',
   name: '',
   description: '',
   enabled: true,
+  directory_id: '',
 })
 
 function goDetail(row: JobView) {
@@ -140,6 +162,7 @@ async function fetchList() {
       enabled: enabled.value,
       page: page.value,
       limit: limit.value,
+      directory_id: directoryId.value === 'none' ? '' : directoryId.value || undefined,
     })
     list.value = res.list
     total.value = res.total
@@ -166,6 +189,7 @@ function openCreate() {
   form.name = ''
   form.description = ''
   form.enabled = true
+  form.directory_id = directoryId.value && directoryId.value !== 'none' ? directoryId.value : ''
   visible.value = true
 }
 
@@ -175,6 +199,7 @@ function openEdit(row: JobView) {
   form.name = row.name
   form.description = row.description || ''
   form.enabled = row.enabled
+  form.directory_id = row.directory_id || ''
   visible.value = true
 }
 
@@ -190,6 +215,7 @@ async function onSubmit() {
         name: form.name.trim(),
         description: form.description,
         enabled: form.enabled,
+        directory_id: form.directory_id,
       })
     } else {
       await jobsApi.create(props.serviceId, {
@@ -197,6 +223,7 @@ async function onSubmit() {
         name: form.name.trim(),
         description: form.description,
         enabled: form.enabled,
+        directory_id: form.directory_id || undefined,
       })
     }
     ElMessage.success('已保存')
@@ -231,12 +258,60 @@ async function onDelete(row: JobView) {
   }
 }
 
+async function loadDirectories() {
+  try {
+    directories.value = await directoriesApi.listJobs(props.serviceId)
+  } catch (err) {
+    toastError(err, '加载目录失败')
+  }
+}
+
+async function onCreateDirectory(payload: { name: string; parent_id?: string }) {
+  try {
+    await directoriesApi.createJob(props.serviceId, payload)
+    ElMessage.success('已创建目录')
+    await loadDirectories()
+  } catch (err) {
+    toastError(err, '创建目录失败')
+  }
+}
+
+async function onRenameDirectory(payload: { id: string; name: string }) {
+  try {
+    await directoriesApi.updateJob(props.serviceId, payload.id, { name: payload.name })
+    ElMessage.success('已重命名')
+    await loadDirectories()
+    await fetchList()
+  } catch (err) {
+    toastError(err, '重命名失败')
+  }
+}
+
+async function onRemoveDirectory(id: string) {
+  const ok = await confirmAction('只删除空目录。目录里还有子目录或任务时不会删除。', '删除目录')
+  if (!ok) return
+  try {
+    await directoriesApi.removeJob(props.serviceId, id)
+    ElMessage.success('已删除目录')
+    if (directoryId.value === id) directoryId.value = ''
+    await loadDirectories()
+    await fetchList()
+  } catch (err) {
+    toastError(err, '删除目录失败')
+  }
+}
+
+watch(directoryId, () => reload())
+
 onMounted(() => {
+  void loadDirectories()
   void fetchList()
 })
 </script>
 
 <style scoped>
+.job-split { display: flex; align-items: stretch; min-width: 0; }
+.job-main { flex: 1; min-width: 0; }
 .name { font-weight: 600; }
 .placeholder { color: var(--jc-text-muted); font-size: 12px; }
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }

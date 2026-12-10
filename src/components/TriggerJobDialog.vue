@@ -1,11 +1,23 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    :title="`执行一次 · ${jobName || '任务'}`"
     width="760px"
     destroy-on-close
+    class="trigger-dialog"
     @close="emit('update:modelValue', false)"
   >
+    <template #header>
+      <div class="dialog-head">
+        <div class="title-row">
+          <div class="job">{{ jobName || '任务' }}</div>
+          <div v-if="serviceName" class="trail">
+            <span class="trail-k">所属服务</span>
+            <span class="trail-v">{{ serviceName }}</span>
+          </div>
+        </div>
+      </div>
+    </template>
+
     <el-form label-width="120px">
       <el-form-item label="预填参数来源">
         <el-select
@@ -64,23 +76,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { executionsApi, instancesApi, schedulesApi } from '@/api'
 import type { ExecutionView, InstanceView, JsonObject, ScheduleView } from '@/api/types'
+import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
+import { useSessionStore } from '@/stores/session'
 import { toastError } from '@/utils/feedback'
+import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema, schemaDefaultParams } from '@/utils/paramsSchema'
 import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
-import { useSessionStore } from '@/stores/session'
-import SchemaParamsForm from '@/components/SchemaParamsForm.vue'
-import { mergeParamsWithSchema, paramsFromUnknown, parseParamsSchema, schemaDefaultParams } from '@/utils/paramsSchema'
+import { ElMessage } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 const props = defineProps<{
   modelValue: boolean
   serviceId: string
   jobId: string
   jobName?: string
+  serviceName?: string
   jumpOnSuccess?: boolean
   paramsSchema?: JsonObject | null
 }>()
@@ -122,7 +135,6 @@ function executionLabel(item: ExecutionView) {
   const id = item.id.length > 8 ? `${item.id.slice(0, 8)}…` : item.id
   return `${statusLabel(item.status)} · ${formatTime(item.created_at, false)} · ${id}`
 }
-
 
 function emptyParams(): JsonObject {
   const fields = parseParamsSchema(props.paramsSchema)
@@ -223,3 +235,39 @@ watch(
   },
 )
 </script>
+
+<style scoped>
+.dialog-head {
+  padding-right: 28px;
+}
+.title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.job {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f5f6fb;
+  border: 1px solid var(--jc-border);
+  font-size: 12px;
+  line-height: 18px;
+}
+.trail-k {
+  color: var(--jc-text-muted);
+}
+.trail-v {
+  color: var(--jc-text);
+  font-weight: 600;
+}
+</style>

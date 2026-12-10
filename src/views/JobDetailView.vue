@@ -9,6 +9,11 @@
         :icon="List"
         tile-color="#2E7DE9"
       >
+        <template #context>
+          <span class="ctx-k">所属服务</span>
+          <router-link :to="`/services/${job.service_id}`">{{ job.service_name || job.service_code || '服务' }}</router-link>
+          <span v-if="job.service_name && job.service_code" class="jc-code">{{ job.service_code }}</span>
+        </template>
         <template #tags>
           <StatusTag :status="job.enabled ? 'ACTIVE' : 'DISABLED'" :label="job.enabled ? '已启用' : '未启用'" />
         </template>
@@ -21,20 +26,47 @@
       <el-tabs v-model="tab" class="entity-tabs">
         <el-tab-pane label="概览" name="overview">
           <div class="overview">
-            <el-descriptions class="basics" title="基本信息" :column="3" border label-width="108px">
-              <el-descriptions-item v-for="item in basicFields" :key="item.label" :label="item.label">
-                <StatusTag v-if="item.kind === 'status'" :status="job.status" :label="jobStatusLabel(job.status)" />
-                <div v-else-if="item.kind === 'caps'" class="caps">
-                  <el-tag size="small" :type="job.supports_cancel ? 'primary' : 'info'" effect="plain">可取消</el-tag>
-                  <el-tag size="small" :type="job.supports_state ? 'primary' : 'info'" effect="plain">游标</el-tag>
+            <section class="basics">
+              <h3 class="jc-section-title">基本信息</h3>
+              <div class="traits">
+                <div v-for="item in traits" :key="item.label" class="trait" :class="{ unset: item.unset }">
+                  <span class="trait-label">{{ item.label }}</span>
+                  <span class="trait-value">{{ item.value }}</span>
                 </div>
-                <template v-else>
-                  <router-link v-if="item.to" :to="item.to">{{ item.text }}</router-link>
-                  <span v-else :class="{ 'jc-code': item.code }">{{ item.text }}</span>
-                  <div v-if="item.extra" class="jc-code">{{ item.extra }}</div>
-                </template>
-              </el-descriptions-item>
-            </el-descriptions>
+              </div>
+              <dl class="registry">
+                <dt>目录</dt>
+                <dd>{{ job.directory_path || '未归类' }}</dd>
+                <dt>所属服务</dt>
+                <dd>
+                  <router-link :to="`/services/${job.service_id}`">{{ job.service_name || job.service_code || '服务' }}</router-link>
+                  <div v-if="job.service_code" class="jc-code">{{ job.service_code }}</div>
+                </dd>
+                <dt>处理器</dt>
+                <dd>
+                  <span class="jc-code">{{ job.handler || '—' }}</span>
+                  <span v-if="job.handler_version" class="jc-code"> @{{ job.handler_version }}</span>
+                  <span v-if="job.language" class="jc-muted"> · {{ job.language }}</span>
+                </dd>
+                <dt>注册状态</dt>
+                <dd><StatusTag :status="job.status" :label="jobStatusLabel(job.status)" /></dd>
+                <dt>元数据版本</dt>
+                <dd>{{ job.metadata_version }}</dd>
+                <dt>任务 ID</dt>
+                <dd class="span">
+                  <span class="jc-code">{{ job.id }}</span>
+                  <el-button link type="primary" size="small" @click="copyText(job.id)">复制</el-button>
+                </dd>
+                <dt>首次注册</dt>
+                <dd>{{ formatTimeTzLabel(job.first_registered_at) }}</dd>
+                <dt>最近注册</dt>
+                <dd>{{ formatTimeTzLabel(job.last_registered_at) }}</dd>
+                <dt>创建时间</dt>
+                <dd>{{ formatTimeTzLabel(job.created_at) }}</dd>
+                <dt>更新时间</dt>
+                <dd>{{ formatTimeTzLabel(job.updated_at) }}</dd>
+              </dl>
+            </section>
 
             <el-row :gutter="20" class="section">
               <el-col :xs="24" :md="12">
@@ -149,6 +181,7 @@
       :service-id="serviceId"
       :job-id="jobId"
       :job-name="job?.name"
+      :service-name="job?.service_name || job?.service_code"
       :params-schema="job?.params_schema"
     />
   </div>
@@ -190,44 +223,25 @@ const editForm = reactive({
   enabled: true,
 })
 
-type BasicField = {
-  label: string
-  text?: string
-  code?: boolean
-  to?: string
-  extra?: string
-  kind?: 'status' | 'caps'
-}
-
-const basicFields = computed((): BasicField[] => {
+const traits = computed(() => {
   const current = job.value
   if (!current) return []
   return [
-    { label: '任务 ID', text: current.id, code: true },
-    {
-      label: '所属服务',
-      text: current.service_name || current.service_code || '服务',
-      to: `/services/${current.service_id}`,
-      extra: current.service_code,
-    },
-    { label: '注册状态', kind: 'status' as const },
-    { label: '是否启用', text: current.enabled ? '已启用' : '未启用' },
-    {
-      label: '处理器',
-      text: current.handler ? `${current.handler}${current.handler_version ? ` @${current.handler_version}` : ''}` : '—',
-    },
-    { label: '语言', text: current.language || '—' },
-    { label: '数据范围', text: scopeText(current.data_scope) },
-    { label: '补偿', text: compensationText(current.compensation) },
-    { label: '超时', text: timeoutText(current.default_timeout_seconds) },
-    { label: '能力', kind: 'caps' as const },
-    { label: '元数据版本', text: String(current.metadata_version) },
-    { label: '首次注册', text: formatTimeTzLabel(current.first_registered_at) },
-    { label: '最近注册', text: formatTimeTzLabel(current.last_registered_at) },
-    { label: '创建时间', text: formatTimeTzLabel(current.created_at) },
-    { label: '更新时间', text: formatTimeTzLabel(current.updated_at) },
+    { label: '数据范围', value: scopeText(current.data_scope), unset: !current.data_scope },
+    { label: '补偿', value: compensationText(current.compensation), unset: !current.compensation },
+    { label: '超时', value: timeoutText(current.default_timeout_seconds), unset: false },
+    { label: '取消', value: current.supports_cancel ? '可取消' : '不可取消', unset: false },
   ]
 })
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.warning('复制失败')
+  }
+}
 
 function scopeText(scope?: string) {
   switch (scope) {
@@ -365,16 +379,68 @@ onMounted(() => {
 .section :deep(.el-col) {
   display: flex;
 }
-.basics {
-  margin-bottom: 0;
+.traits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
-.basics :deep(.el-descriptions__title) {
+.trait {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--jc-border);
+  border-radius: 12px;
+  background: #f8f9fc;
+}
+.trait-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--jc-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.trait-value {
+  display: block;
+  color: var(--jc-text);
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.4;
 }
-.basics :deep(.el-descriptions__label) {
+.trait.unset .trait-value {
   color: var(--jc-text-muted);
   font-weight: 500;
+}
+.registry {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1.3fr) 88px minmax(0, 1fr);
+  gap: 12px 20px;
+  margin: 18px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--jc-border);
+}
+.registry dt {
+  color: var(--jc-text-muted);
+  font-size: 13px;
+  line-height: 22px;
+}
+.registry dd {
+  margin: 0;
+  min-width: 0;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.registry dd.span {
+  grid-column: 2 / -1;
+}
+@media (max-width: 900px) {
+  .traits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registry {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .registry dd.span {
+    grid-column: auto;
+  }
 }
 .fill {
   display: flex;
@@ -425,5 +491,4 @@ onMounted(() => {
   color: var(--jc-text-secondary);
   font-size: 12px;
 }
-.caps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
 </style>

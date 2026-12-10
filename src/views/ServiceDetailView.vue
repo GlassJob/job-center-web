@@ -65,6 +65,8 @@
                 <dd class="jc-code">{{ service.id }}</dd>
                 <dt>编码</dt>
                 <dd class="jc-code">{{ service.code }}</dd>
+                <dt>目录</dt>
+                <dd>{{ service.directory_path || '未归类' }}</dd>
                 <dt>状态</dt>
                 <dd><StatusTag :status="service.status" /></dd>
                 <dt>创建时间</dt>

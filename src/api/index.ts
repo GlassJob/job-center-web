@@ -17,6 +17,7 @@ import type {
   DeleteJobResult,
   DeleteScheduleResult,
   DeleteServiceResult,
+  DirectoryNode,
   ExecutionLogView,
   ExecutionView,
   HealthStatus,
@@ -68,6 +69,26 @@ export const schedulerApi = {
 export const triggersApi = {
   list: (query: PageQuery = {}) =>
     request<ListResult<ScheduleTriggerView>>('GET', '/v1/admin/triggers', { query }).then(normalizeList),
+}
+
+export const directoriesApi = {
+  listServices: () =>
+    request<{ list: DirectoryNode[] }>('GET', '/v1/admin/directories').then((data) => data?.list ?? []),
+  createService: (body: { name: string; parent_id?: string }) =>
+    request<DirectoryNode>('POST', '/v1/admin/directories', { body }),
+  updateService: (id: string, body: { name?: string; parent_id?: string }) =>
+    request<DirectoryNode>('PATCH', `/v1/admin/directories/${id}`, { body }),
+  removeService: (id: string) => request<{ id: string }>('DELETE', `/v1/admin/directories/${id}`),
+  listJobs: (serviceId: string) =>
+    request<{ list: DirectoryNode[] }>('GET', `/v1/admin/services/${serviceId}/directories`).then(
+      (data) => data?.list ?? [],
+    ),
+  createJob: (serviceId: string, body: { name: string; parent_id?: string }) =>
+    request<DirectoryNode>('POST', `/v1/admin/services/${serviceId}/directories`, { body }),
+  updateJob: (serviceId: string, id: string, body: { name?: string; parent_id?: string }) =>
+    request<DirectoryNode>('PATCH', `/v1/admin/services/${serviceId}/directories/${id}`, { body }),
+  removeJob: (serviceId: string, id: string) =>
+    request<{ id: string }>('DELETE', `/v1/admin/services/${serviceId}/directories/${id}`),
 }
 
 export const servicesApi = {

@@ -17,7 +17,19 @@ export interface Service {
   code: string
   name: string
   description?: string
+  directory_id?: string | null
+  directory_path?: string
   status: string
+  created_at: string
+  updated_at: string
+}
+
+export interface DirectoryNode {
+  id: string
+  name: string
+  parent_id?: string | null
+  service_id?: string | null
+  path: string
   created_at: string
   updated_at: string
 }
@@ -35,12 +47,14 @@ export interface CreateServiceInput {
   code: string
   name: string
   description?: string
+  directory_id?: string
 }
 
 export interface PatchServiceInput {
   name?: string
   description?: string
   status?: string
+  directory_id?: string
 }
 
 export interface DeleteServiceResult {
@@ -71,6 +85,8 @@ export interface JobView {
   code: string
   name: string
   description?: string
+  directory_id?: string | null
+  directory_path?: string
   data_scope?: string
   compensation?: string
   enabled: boolean
@@ -107,6 +123,7 @@ export interface CreateJobInput {
   code: string
   name: string
   description?: string
+  directory_id?: string
   enabled?: boolean
 }
 
@@ -115,6 +132,7 @@ export interface PatchJobInput {
   description?: string
   enabled?: boolean
   executor_cron_priority?: boolean
+  directory_id?: string
 }
 
 export interface DeleteJobResult {
@@ -313,6 +331,9 @@ export interface AttemptView {
   progress_message?: string
   cancel_state?: string
   result?: unknown
+  state_before?: unknown
+  state_version?: number
+  state_after?: unknown
   error_code?: string
   error_message?: string
   log_info_collected?: number
@@ -509,6 +530,11 @@ export interface InstanceJobView {
   handler_version: string
   max_concurrency?: number
   declared_cron?: string | null
+  declared_timezone: string
+  declared_data_scope: string
+  declared_compensation: string
+  declared_cancellable: boolean | null
+  declared_timeout_seconds: number | null
   registered_at: string
 }
 
@@ -625,6 +651,7 @@ export interface PageQuery {
   status?: string
   enabled?: string
   service_id?: string
+  directory_id?: string
   job_id?: string
   instance_id?: string
   client_id?: string

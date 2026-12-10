@@ -9,16 +9,13 @@
           <h2>{{ name }}</h2>
           <StatusTag v-if="status" :status="status" />
           <slot name="tags" />
+          <div v-if="$slots.context" class="context">
+            <slot name="context" />
+          </div>
         </div>
-        <div class="code-row">
+        <div v-if="code" class="code-row">
           <span class="jc-code">{{ code }}</span>
-          <el-button
-            v-if="code"
-            link
-            type="primary"
-            size="small"
-            @click="copy(code)"
-          >复制编码</el-button>
+          <el-button link type="primary" size="small" @click="copy(code)">复制编码</el-button>
         </div>
         <p v-if="description" class="desc">{{ description }}</p>
       </div>
@@ -30,9 +27,9 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
-import type { Component } from 'vue'
-import StatusTag from './StatusTag.vue'
+import { ElMessage } from 'element-plus';
+import type { Component } from 'vue';
+import StatusTag from './StatusTag.vue';
 
 defineProps<{
   name: string
@@ -51,7 +48,6 @@ async function copy(text: string) {
     ElMessage.warning('复制失败')
   }
 }
-
 </script>
 
 <style scoped>
@@ -59,29 +55,60 @@ async function copy(text: string) {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
-  padding: 18px 20px;
-  background: linear-gradient(180deg, #fcfbff 0%, #fff 70%);
+  gap: 20px;
+  padding: 20px 22px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--jc-primary) 8%, transparent), transparent 55%),
+    linear-gradient(180deg, #fff 0%, #fbfbfe 100%);
 }
 .lead {
   display: flex;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 .tile {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: #7147e8;
+  background: var(--jc-primary);
   flex-shrink: 0;
-  box-shadow: 0 8px 16px rgba(113, 71, 232, 0.24);
+  box-shadow: 0 10px 20px color-mix(in srgb, var(--jc-primary) 22%, transparent);
 }
 .meta {
   min-width: 0;
+}
+.context {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--jc-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--jc-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.context :deep(.ctx-k) {
+  color: var(--jc-text-muted);
+  font-weight: 500;
+}
+.context :deep(a) {
+  color: var(--jc-text);
+  font-weight: 600;
+}
+.context :deep(a:hover) {
+  color: var(--jc-primary);
+}
+.context :deep(.jc-code) {
+  color: var(--jc-text-muted);
 }
 .name-row {
   display: flex;
@@ -91,24 +118,35 @@ async function copy(text: string) {
 }
 .name-row h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
 }
 .code-row {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .desc {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--jc-text-secondary);
+  line-height: 1.55;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: flex-start;
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .entity-header {
+    flex-direction: column;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
 }
 </style>

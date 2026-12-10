@@ -12,7 +12,7 @@ export function canonicalQuery(
   if (!query) return ''
   const pairs: Array<[string, string]> = []
   for (const [key, raw] of Object.entries(query)) {
-    if (raw === undefined || raw === null || raw === '') continue
+    if (raw === undefined || raw === null) continue
     pairs.push([rfc3986Encode(key), rfc3986Encode(String(raw))])
   }
   pairs.sort((a, b) => {

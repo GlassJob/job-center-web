@@ -110,6 +110,24 @@
               <span v-else class="jc-muted">—</span>
             </template>
           </el-table-column>
+          <el-table-column label="时区" min-width="140">
+            <template #default="{ row }">
+              <span v-if="row.declared_timezone" class="jc-code">{{ row.declared_timezone }}</span>
+              <span v-else class="jc-muted">未声明</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="数据范围" width="110">
+            <template #default="{ row }">{{ scopeText(row.declared_data_scope) }}</template>
+          </el-table-column>
+          <el-table-column label="补偿" width="110">
+            <template #default="{ row }">{{ compensationText(row.declared_compensation) }}</template>
+          </el-table-column>
+          <el-table-column label="取消" width="100">
+            <template #default="{ row }">{{ cancelText(row.declared_cancellable) }}</template>
+          </el-table-column>
+          <el-table-column label="超时" width="100">
+            <template #default="{ row }">{{ timeoutText(row.declared_timeout_seconds) }}</template>
+          </el-table-column>
           <el-table-column label="最大并发" width="120">
             <template #default="{ row }">{{ row.max_concurrency ?? '—' }}</template>
           </el-table-column>
@@ -128,16 +146,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { Monitor } from '@element-plus/icons-vue'
 import { instancesApi, servicesApi } from '@/api'
 import type { InstanceJobView, InstanceView, RegisterIssue } from '@/api/types'
+import EntityHeader from '@/components/EntityHeader.vue'
+import { useCrumbsStore } from '@/stores/crumbs'
 import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { formatTime, formatTimeTzLabel } from '@/utils/time'
-import { useCrumbsStore } from '@/stores/crumbs'
-import EntityHeader from '@/components/EntityHeader.vue'
+import { Monitor } from '@element-plus/icons-vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
@@ -155,6 +173,41 @@ const warnings = computed(() => (instance.value?.register_issues || []).filter((
 function issueText(item: RegisterIssue) {
   const who = item.job_code || '任务'
   return item.message ? `${who}：${item.message}` : `${who}：${item.code}`
+}
+
+function scopeText(scope?: string) {
+  switch (scope) {
+    case 'full':
+      return '全量'
+    case 'incremental':
+      return '增量'
+    case 'mixed':
+      return '全量+增量'
+    default:
+      return '未声明'
+  }
+}
+
+function compensationText(value?: string) {
+  switch (value) {
+    case 'builtin':
+      return '自带补偿'
+    case 'none':
+      return '不补偿'
+    default:
+      return '未声明'
+  }
+}
+
+function cancelText(value: boolean | null | undefined) {
+  if (value == null) return '未声明'
+  return value ? '可取消' : '不可取消'
+}
+
+function timeoutText(seconds: number | null | undefined) {
+  if (seconds == null) return '未声明'
+  if (!seconds) return '不超时'
+  return `${seconds} 秒`
 }
 
 const headline = computed(() => {

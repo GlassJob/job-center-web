@@ -4,7 +4,15 @@
       <el-button type="primary" @click="openCreate">新建服务</el-button>
     </PageHeader>
 
-    <div class="jc-card table-card">
+    <div class="jc-card table-card split">
+      <DirectoryTree
+        :nodes="directories"
+        v-model="directoryId"
+        @create="onCreateDirectory"
+        @rename="onRenameDirectory"
+        @remove="onRemoveDirectory"
+      />
+      <div class="split-main">
       <div class="jc-toolbar">
         <el-input
           v-model="keyword"
@@ -24,6 +32,9 @@
             <div class="name">{{ row.name }}</div>
             <div class="jc-code">{{ row.code }}</div>
           </template>
+        </el-table-column>
+        <el-table-column label="目录" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.directory_path || '未归类' }}</template>
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
@@ -80,6 +91,7 @@
           @size-change="reload"
         />
       </div>
+      </div>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑服务' : '新建服务'" width="520px">
@@ -92,6 +104,11 @@
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="目录">
+          <el-select v-model="form.directory_id" clearable filterable placeholder="未归类" style="width: 100%">
+            <el-option v-for="item in directories" :key="item.id" :label="item.path || item.name" :value="item.id" />
+          </el-select>
         </el-form-item>
         <el-form-item v-if="editing" label="状态">
           <el-select v-model="form.status" style="width: 180px">
@@ -112,12 +129,13 @@
 import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { servicesApi } from '@/api'
-import type { OverviewInstanceCounts, Service, ServiceDetail } from '@/api/types'
-import { confirmDelete, toastError } from '@/utils/feedback'
+import { directoriesApi, servicesApi } from '@/api'
+import type { DirectoryNode, OverviewInstanceCounts, Service, ServiceDetail } from '@/api/types'
+import { confirmAction, confirmDelete, toastError } from '@/utils/feedback'
 import { formatTime } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import DirectoryTree from '@/components/DirectoryTree.vue'
 
 const router = useRouter()
 const loading = ref(false)
@@ -127,10 +145,12 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(20)
 const keyword = ref('')
+const directories = ref<DirectoryNode[]>([])
+const directoryId = ref('')
 
 const dialogVisible = ref(false)
 const editing = ref<Service | null>(null)
-const form = reactive({ code: '', name: '', description: '', status: 'ACTIVE' })
+const form = reactive({ code: '', name: '', description: '', status: 'ACTIVE', directory_id: '' })
 
 const instanceCountOrder: Array<[keyof OverviewInstanceCounts, string]> = [
   ['ONLINE', '在线'],
@@ -159,6 +179,7 @@ function openCreate() {
   form.name = ''
   form.description = ''
   form.status = 'ACTIVE'
+  form.directory_id = directoryId.value && directoryId.value !== 'none' ? directoryId.value : ''
   dialogVisible.value = true
 }
 
@@ -168,6 +189,7 @@ function openEdit(row: Service) {
   form.name = row.name
   form.description = row.description || ''
   form.status = row.status
+  form.directory_id = row.directory_id || ''
   dialogVisible.value = true
 }
 
@@ -178,6 +200,7 @@ async function fetchList() {
       keyword: keyword.value.trim(),
       page: page.value,
       limit: limit.value,
+      directory_id: directoryId.value === 'none' ? '' : directoryId.value || undefined,
     })
     total.value = res.total
     list.value = res.list
@@ -205,6 +228,7 @@ async function onSubmit() {
         name: form.name.trim(),
         description: form.description,
         status: form.status,
+        directory_id: form.directory_id,
       })
       ElMessage.success('已更新')
     } else {
@@ -212,6 +236,7 @@ async function onSubmit() {
         code: form.code.trim(),
         name: form.name.trim(),
         description: form.description,
+        directory_id: form.directory_id || undefined,
       })
       ElMessage.success('已创建')
     }
@@ -246,13 +271,59 @@ async function onDelete(row: Service) {
   }
 }
 
+async function loadDirectories() {
+  try {
+    directories.value = await directoriesApi.listServices()
+  } catch (err) {
+    toastError(err, '加载目录失败')
+  }
+}
+
+async function onCreateDirectory(payload: { name: string; parent_id?: string }) {
+  try {
+    await directoriesApi.createService(payload)
+    ElMessage.success('已创建目录')
+    await loadDirectories()
+  } catch (err) {
+    toastError(err, '创建目录失败')
+  }
+}
+
+async function onRenameDirectory(payload: { id: string; name: string }) {
+  try {
+    await directoriesApi.updateService(payload.id, { name: payload.name })
+    ElMessage.success('已重命名')
+    await loadDirectories()
+    await fetchList()
+  } catch (err) {
+    toastError(err, '重命名失败')
+  }
+}
+
+async function onRemoveDirectory(id: string) {
+  const ok = await confirmAction('只删除空目录。目录里还有子目录或服务时不会删除。', '删除目录')
+  if (!ok) return
+  try {
+    await directoriesApi.removeService(id)
+    ElMessage.success('已删除目录')
+    if (directoryId.value === id) directoryId.value = ''
+    await loadDirectories()
+    await fetchList()
+  } catch (err) {
+    toastError(err, '删除目录失败')
+  }
+}
+
 let keywordTimer: number | undefined
+watch(directoryId, () => reload())
+
 watch(keyword, () => {
   if (keywordTimer) window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => reload(), 300)
 })
 
 onMounted(() => {
+  void loadDirectories()
   void fetchList()
 })
 
@@ -262,7 +333,14 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.table-card {
+.split {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+}
+.split-main {
+  flex: 1;
+  min-width: 0;
   padding: 16px 16px 12px;
 }
 .name {

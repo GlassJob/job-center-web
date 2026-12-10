@@ -128,6 +128,19 @@
 
       <div class="grid">
         <div class="jc-card info">
+          <h3 class="jc-section-title">开始游标</h3>
+          <p class="cursor-meta">版本 {{ execution.attempt?.state_version || 0 }}</p>
+          <pre class="json-pre">{{ prettyJson(execution.attempt?.state_before) || '这次执行没有记录开始游标' }}</pre>
+        </div>
+        <div class="jc-card info">
+          <h3 class="jc-section-title">结束游标</h3>
+          <p class="cursor-meta">本次写回的 job_states.default</p>
+          <pre class="json-pre">{{ prettyJson(execution.attempt?.state_after) || '这次执行没有写回游标' }}</pre>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="jc-card info">
           <h3 class="jc-section-title">参数</h3>
           <pre class="json-pre">{{ prettyJson(execution.params) || '—' }}</pre>
         </div>
@@ -345,6 +358,11 @@ onUnmounted(() => {
 }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .info { padding: 18px 20px; }
+.cursor-meta {
+  margin: -4px 0 8px;
+  color: var(--jc-text-muted);
+  font-size: 12px;
+}
 .logs-card { margin-top: 16px; }
 .logs-head {
   display: flex;
