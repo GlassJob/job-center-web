@@ -1,60 +1,47 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="触发计划" description="查看预生成的开火时间，并可对单排班或全平台先删再插重生。">
+    <PageHeader title="触发计划" description="查看系统按 Cron 预先排好的计划触发时间；必要时可重建某个排班或全平台的未来计划。">
       <el-button :loading="loading" @click="reload">刷新</el-button>
-      <el-button type="warning" :loading="regenAllLoading" @click="onRegenerateAll">全平台重生</el-button>
+      <el-button type="warning" :loading="regenAllLoading" @click="onRegenerateAll">全平台重建计划</el-button>
     </PageHeader>
+
+    <div class="charts-row">
+      <div class="jc-card chart-card chart-trend">
+        <div class="chart-head">
+          <h3>触发趋势</h3>
+          <span class="jc-muted">与下方列表同一时间范围</span>
+        </div>
+        <EChart :option="trendOption" height="260px" />
+      </div>
+      <div class="jc-card chart-card chart-pie">
+        <div class="chart-head">
+          <h3>状态占比</h3>
+        </div>
+        <EChart :option="statusOption" height="260px" />
+      </div>
+    </div>
 
     <div class="jc-card table-card">
       <div class="jc-toolbar">
-        <el-select
-          v-model="serviceId"
-          clearable
-          filterable
-          placeholder="全部服务"
-          style="width: 200px"
+        <ServicePicker v-model="serviceId" width="200px" @change="onServiceChange" />
+        <JobPicker v-model="jobId" :service-id="serviceId" width="220px" @change="onJobChange" />
+        <SchedulePicker
+          v-model="scheduleId"
+          :service-id="serviceId"
+          :job-id="jobId"
+          width="220px"
           @change="onFilter"
-        >
-          <el-option
-            v-for="item in services"
-            :key="item.id"
-            :label="`${item.name} (${item.code})`"
-            :value="item.id"
-          />
-        </el-select>
+        />
         <el-select v-model="status" clearable placeholder="状态" style="width: 140px" @change="onFilter">
           <el-option v-for="item in TRIGGER_STATUSES" :key="item" :label="statusLabel(item)" :value="item" />
         </el-select>
-        <el-input
-          v-model="scheduleId"
-          clearable
-          placeholder="排班 ID"
-          style="width: 200px"
-          @keyup.enter="onFilter"
-          @clear="onFilter"
-        />
-        <el-input
-          v-model="jobId"
-          clearable
-          placeholder="任务 ID"
-          style="width: 200px"
-          @keyup.enter="onFilter"
-          @clear="onFilter"
-        />
-        <el-date-picker
-          v-model="range"
-          type="datetimerange"
-          start-placeholder="开火起"
-          end-placeholder="开火止"
-          value-format="YYYY-MM-DDTHH:mm:ss.SSS[Z]"
-          @change="onFilter"
-        />
+        <DateTimeRangeFilter v-model="range" :clearable="false" @change="onFilter" />
         <span class="jc-toolbar-spacer" />
         <span class="jc-muted">共 {{ total }} 条</span>
       </div>
 
       <el-table v-loading="loading" :data="list" @row-click="goJob">
-        <el-table-column label="开火时间" width="180">
+        <el-table-column label="计划触发时间" width="180">
           <template #default="{ row }">{{ formatTime(row.fire_at) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="110">
@@ -75,16 +62,14 @@
         <el-table-column label="服务" min-width="120">
           <template #default="{ row }">{{ row.service_name || row.service_code || '—' }}</template>
         </el-table-column>
-        <el-table-column label="执行" min-width="160">
+        <el-table-column label="执行" min-width="180">
           <template #default="{ row }">
-            <el-button
-              v-if="row.execution_id && row.service_id && row.job_id"
-              link
-              type="primary"
-              @click.stop="goExecution(row)"
-            >
-              {{ row.execution_id.slice(0, 8) }}…
-            </el-button>
+            <div v-if="row.execution_id && row.service_id && row.job_id" class="exec-cell">
+              <StatusTag v-if="row.execution_status" :status="row.execution_status" />
+              <el-button link type="primary" @click.stop="goExecution(row)">
+                {{ row.execution_id.slice(0, 8) }}…
+              </el-button>
+            </div>
             <span v-else class="jc-muted">—</span>
           </template>
         </el-table-column>
@@ -108,7 +93,7 @@
               :loading="regenOneId === row.schedule_id"
               @click.stop="onRegenerateOne(row)"
             >
-              重生
+              重建计划
             </el-button>
           </template>
         </el-table-column>
@@ -122,8 +107,6 @@
           layout="total, sizes, prev, pager, next"
           :total="total"
           :page-sizes="[10, 20, 50]"
-          @current-change="fetchList"
-          @size-change="onFilter"
         />
       </div>
     </div>
@@ -131,16 +114,22 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { schedulesApi, schedulerApi, servicesApi, triggersApi } from '@/api'
-import type { ScheduleTriggerView, ServiceDetail } from '@/api/types'
+import { schedulesApi, schedulerApi, triggersApi } from '@/api'
+import type { ScheduleTriggerView, TriggerStatsView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
+import { triggerStatusPieOption, triggerTrendOption } from '@/utils/charts'
 import { statusLabel } from '@/utils/status'
-import { formatTime } from '@/utils/time'
+import { formatTime, rangeLastDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
+import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
+import EChart from '@/components/charts/EChart.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import ServicePicker from '@/components/ServicePicker.vue'
+import JobPicker from '@/components/JobPicker.vue'
+import SchedulePicker from '@/components/SchedulePicker.vue'
 
 const TRIGGER_STATUSES = ['PENDING', 'CLAIMED', 'FIRED', 'SKIPPED', 'CANCELLED']
 
@@ -157,8 +146,12 @@ const serviceId = ref('')
 const status = ref('')
 const scheduleId = ref('')
 const jobId = ref('')
-const range = ref<[string, string] | null>(null)
-const services = ref<ServiceDetail[]>([])
+const range = ref<[string, string] | null>(rangeLastDays(7))
+const stats = ref<TriggerStatsView | null>(null)
+const hydrating = ref(true)
+
+const trendOption = computed(() => triggerTrendOption(stats.value?.days || []))
+const statusOption = computed(() => triggerStatusPieOption(stats.value?.by_status || {}))
 
 function applyQuery() {
   if (typeof route.query.schedule_id === 'string') scheduleId.value = route.query.schedule_id
@@ -192,24 +185,60 @@ function goExecution(row: ScheduleTriggerView) {
 }
 
 function onFilter() {
-  page.value = 1
-  void fetchList()
+  if (hydrating.value) return
+  if (page.value !== 1) page.value = 1
+  else void fetchList()
+}
+
+function onServiceChange() {
+  if (hydrating.value) return
+  jobId.value = ''
+  scheduleId.value = ''
+  onFilter()
+}
+
+function onJobChange() {
+  if (hydrating.value) return
+  scheduleId.value = ''
+  onFilter()
+}
+
+async function fetchStats() {
+  if (!range.value) {
+    stats.value = null
+    return
+  }
+  try {
+    stats.value = await triggersApi.stats({
+      from: range.value[0],
+      to: range.value[1],
+      service_id: serviceId.value || undefined,
+      job_id: jobId.value.trim() || undefined,
+      schedule_id: scheduleId.value.trim() || undefined,
+    })
+  } catch (err) {
+    toastError(err, '加载触发统计失败')
+    stats.value = null
+  }
 }
 
 async function fetchList() {
   loading.value = true
   writeQuery()
   try {
-    const res = await triggersApi.list({
-      page: page.value,
-      limit: limit.value,
-      service_id: serviceId.value || undefined,
-      schedule_id: scheduleId.value.trim() || undefined,
-      job_id: jobId.value.trim() || undefined,
-      status: status.value || undefined,
-      fire_from: range.value?.[0] || undefined,
-      fire_to: range.value?.[1] || undefined,
-    })
+    const [res] = await Promise.all([
+      triggersApi.list({
+        page: page.value,
+        limit: limit.value,
+        service_id: serviceId.value || undefined,
+        schedule_id: scheduleId.value.trim() || undefined,
+        job_id: jobId.value.trim() || undefined,
+        status: status.value || undefined,
+        fire_from: range.value?.[0] || undefined,
+        fire_to: range.value?.[1] || undefined,
+      }),
+      fetchStats(),
+    ])
     list.value = res.list
     total.value = res.total
   } catch (err) {
@@ -226,9 +255,9 @@ async function reload() {
 async function onRegenerateAll() {
   try {
     await ElMessageBox.confirm(
-      '将对全部已启用且带 Cron 的排班执行先删再插。近端 PENDING 会重建，可能短暂影响即将触发的任务。',
-      '全平台重生',
-      { type: 'warning', confirmButtonText: '重生', cancelButtonText: '取消' },
+      '将清空并重新生成全部已启用 Cron 排班的未来计划触发时间。即将触发的任务可能短暂受影响。',
+      '全平台重建计划',
+      { type: 'warning', confirmButtonText: '重建', cancelButtonText: '取消' },
     )
   } catch {
     return
@@ -236,10 +265,10 @@ async function onRegenerateAll() {
   regenAllLoading.value = true
   try {
     const out = await schedulerApi.regenerateAll()
-    ElMessage.success(`重生完成：成功 ${out.succeeded}/${out.total}` + (out.failed ? `，失败 ${out.failed}` : ''))
+    ElMessage.success(`重建完成：成功 ${out.succeeded}/${out.total}` + (out.failed ? `，失败 ${out.failed}` : ''))
     await fetchList()
   } catch (err) {
-    toastError(err, '全平台重生失败')
+    toastError(err, '全平台重建失败')
   } finally {
     regenAllLoading.value = false
   }
@@ -249,9 +278,9 @@ async function onRegenerateOne(row: ScheduleTriggerView) {
   if (!row.service_id || !row.job_id || !row.schedule_id) return
   try {
     await ElMessageBox.confirm(
-      `重生排班「${row.schedule_name || row.schedule_code || row.schedule_id}」的未来触点？`,
-      '单排班重生',
-      { type: 'warning', confirmButtonText: '重生', cancelButtonText: '取消' },
+      `将清空并重新生成排班「${row.schedule_name || row.schedule_code || row.schedule_id}」的未来计划触发时间？`,
+      '重建排班计划',
+      { type: 'warning', confirmButtonText: '重建', cancelButtonText: '取消' },
     )
   } catch {
     return
@@ -259,18 +288,24 @@ async function onRegenerateOne(row: ScheduleTriggerView) {
   regenOneId.value = row.schedule_id
   try {
     await schedulesApi.regenerate(row.service_id, row.job_id, row.schedule_id)
-    ElMessage.success('已重生')
+    ElMessage.success('已重建计划')
     await fetchList()
   } catch (err) {
-    toastError(err, '重生失败')
+    toastError(err, '重建失败')
   } finally {
     regenOneId.value = ''
   }
 }
 
+watch([page, limit], () => {
+  if (hydrating.value) return
+  void fetchList()
+})
+
 watch(
   () => route.fullPath,
   () => {
+    if (hydrating.value) return
     const currentJob = typeof route.query.job_id === 'string' ? route.query.job_id : ''
     const currentSchedule = typeof route.query.schedule_id === 'string' ? route.query.schedule_id : ''
     const currentService = typeof route.query.service_id === 'string' ? route.query.service_id : ''
@@ -290,18 +325,38 @@ watch(
 
 onMounted(async () => {
   applyQuery()
-  try {
-    const res = await servicesApi.list({ page: 1, limit: 100 })
-    services.value = res.list
-  } catch {
-    services.value = []
-  }
   await fetchList()
+  hydrating.value = false
 })
 </script>
 
 <style scoped>
+.charts-row {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1100px) {
+  .charts-row { grid-template-columns: 1fr; }
+}
+.chart-card { padding: 10px 12px 12px; }
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+.chart-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .table-card { padding: 16px 16px 8px; }
 .name { font-weight: 600; }
+.exec-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .pager { display: flex; justify-content: flex-end; padding: 14px 4px 4px; }
 </style>

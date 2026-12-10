@@ -2,7 +2,7 @@
   "name": "job-center-admin-ui",
   "private": true,
   "license": "Apache-2.0",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
     "@lljj/vue3-form-element": "^1.19.0",
+    "echarts": "^6.1.0",
     "element-plus": "^2.14.8",
     "pinia": "^4.1.0",
     "vue": "^3.5.44",

@@ -35,28 +35,47 @@
                 <div class="l">执行器</div>
               </div>
             </div>
-            <div class="jc-card info">
-              <h3 class="jc-section-title">执行器健康</h3>
-              <p class="reserved-hint">
-                <template v-for="(item, index) in instanceCountParts" :key="item.key">
-                  <span v-if="index"> · </span>{{ item.label }} {{ item.count }}
-                </template>
-                <span> · 共 {{ service.instance_count || 0 }}</span>
-              </p>
-              <div class="inst-pills">
-                <StatusTag
-                  v-for="item in service.unhealthy_instances || []"
-                  :key="item.id"
-                  :status="item.status"
-                  :label="item.instance_key || item.status"
-                />
-                <span v-if="!(service.unhealthy_instances || []).length" class="jc-muted">没有非在线执行器</span>
+            <div class="charts-row">
+              <div class="jc-card chart-card chart-trend">
+                <div class="chart-head">
+                  <h3>执行趋势</h3>
+                  <DateTimeRangeFilter v-model="execRange" :clearable="false" @change="loadExecStats" />
+                </div>
+                <EChart :option="execTrendOption" height="260px" />
               </div>
-              <el-button style="margin-top: 10px" @click="tab = 'instances'">查看执行器</el-button>
+              <div class="jc-card chart-card chart-pie">
+                <div class="chart-head">
+                  <h3>执行状态</h3>
+                </div>
+                <EChart :option="execStatusOption" height="260px" />
+              </div>
             </div>
-            <div class="jc-card info">
-              <h3 class="jc-section-title">最近执行</h3>
-              <p class="reserved-hint">按服务筛选的执行列表接口就绪后，这里会显示该服务最近的运行与失败。</p>
+            <div class="charts-row charts-row-instance">
+              <div class="jc-card chart-card chart-pie">
+                <div class="chart-head">
+                  <h3>执行器状态</h3>
+                  <el-button link type="primary" @click="tab = 'instances'">查看执行器</el-button>
+                </div>
+                <EChart :option="instancePieOption" height="240px" />
+              </div>
+              <div class="jc-card info">
+                <h3 class="jc-section-title">执行器健康</h3>
+                <p class="reserved-hint">
+                  <template v-for="(item, index) in instanceCountParts" :key="item.key">
+                    <span v-if="index"> · </span>{{ item.label }} {{ item.count }}
+                  </template>
+                  <span> · 共 {{ service.instance_count || 0 }}</span>
+                </p>
+                <div class="inst-pills">
+                  <StatusTag
+                    v-for="item in service.unhealthy_instances || []"
+                    :key="item.id"
+                    :status="item.status"
+                    :label="item.instance_key || item.status"
+                  />
+                  <span v-if="!(service.unhealthy_instances || []).length" class="jc-muted">没有非在线执行器</span>
+                </div>
+              </div>
             </div>
             <div class="jc-card info">
               <h3 class="jc-section-title">基本信息</h3>
@@ -113,13 +132,16 @@
 </template>
 
 <script setup lang="ts">
-import { servicesApi } from '@/api'
-import type { OverviewInstanceCounts, ServiceDetail } from '@/api/types'
+import { executionsApi, servicesApi } from '@/api'
+import type { ExecutionStatsView, OverviewInstanceCounts, ServiceDetail } from '@/api/types'
 import EntityHeader from '@/components/EntityHeader.vue'
+import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
+import EChart from '@/components/charts/EChart.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useCrumbsStore } from '@/stores/crumbs'
 import { confirmDelete, toastError } from '@/utils/feedback'
-import { formatTimeTzLabel } from '@/utils/time'
+import { executionTrendOption, instanceStatusPieOption, statusPieOption } from '@/utils/charts'
+import { formatTimeTzLabel, rangeLastDays } from '@/utils/time'
 import ServiceCredentialsPanel from '@/views/panels/ServiceCredentialsPanel.vue'
 import ServiceInstancesPanel from '@/views/panels/ServiceInstancesPanel.vue'
 import ServiceJobsPanel from '@/views/panels/ServiceJobsPanel.vue'
@@ -137,6 +159,10 @@ const service = ref<ServiceDetail | null>(null)
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const editForm = reactive({ name: '', description: '', status: 'ACTIVE' })
+const execRange = ref<[string, string] | null>(rangeLastDays(7))
+const execStats = ref<ExecutionStatsView | null>(null)
+
+const emptyCounts = { REGISTERING: 0, ONLINE: 0, SUSPECT: 0, OFFLINE: 0, DRAINING: 0 }
 
 const instanceCountOrder: Array<[keyof OverviewInstanceCounts, string]> = [
   ['ONLINE', '在线'],
@@ -155,13 +181,37 @@ const instanceCountParts = computed(() => {
   return [{ key: 'ONLINE', label: '在线', count: service.value?.online_instance_count ?? 0 }]
 })
 
+const execTrendOption = computed(() => executionTrendOption(execStats.value?.days || []))
+const execStatusOption = computed(() => statusPieOption(execStats.value?.by_status || {}))
+const instancePieOption = computed(() =>
+  instanceStatusPieOption(service.value?.instance_counts || emptyCounts),
+)
+
 const serviceId = () => route.params.serviceId as string
+
+async function loadExecStats() {
+  if (!execRange.value) {
+    execStats.value = null
+    return
+  }
+  try {
+    execStats.value = await executionsApi.stats({
+      from: execRange.value[0],
+      to: execRange.value[1],
+      service_id: serviceId(),
+    })
+  } catch (err) {
+    toastError(err, '加载执行统计失败')
+    execStats.value = null
+  }
+}
 
 async function load() {
   loading.value = true
   try {
     service.value = await servicesApi.get(serviceId())
     crumbs.setServiceTitle(service.value.name || service.value.code)
+    if (tab.value === 'overview') await loadExecStats()
   } catch (err) {
     toastError(err, '加载服务失败')
   } finally {
@@ -217,6 +267,7 @@ async function onDelete() {
 
 watch(tab, (value) => {
   void router.replace({ query: { ...route.query, tab: value } })
+  if (value === 'overview') void loadExecStats()
 })
 
 watch(
@@ -279,5 +330,39 @@ onMounted(() => {
 }
 .info {
   padding: 18px 20px;
+}
+.charts-row {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
+}
+.charts-row-instance {
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 1100px) {
+  .charts-row,
+  .charts-row-instance { grid-template-columns: 1fr; }
+}
+.chart-card { padding: 10px 12px 14px; }
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+.chart-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.inst-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.reserved-hint {
+  margin: 0;
+  color: var(--jc-text-secondary);
+  font-size: 13px;
 }
 </style>

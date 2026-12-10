@@ -21,20 +21,7 @@
 
     <div class="jc-card table-card">
       <div class="jc-toolbar">
-        <el-select
-          v-model="serviceId"
-          clearable
-          filterable
-          placeholder="全部服务"
-          style="width: 220px"
-        >
-          <el-option
-            v-for="item in services"
-            :key="item.id"
-            :label="`${item.name} (${item.code})`"
-            :value="item.id"
-          />
-        </el-select>
+        <ServicePicker v-model="serviceId" />
         <el-input
           v-model="keyword"
           clearable
@@ -125,15 +112,16 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { instancesApi, servicesApi } from '@/api'
+import { instancesApi } from '@/api'
 import { INSTANCE_STATUSES } from '@/api/types'
-import type { InstanceView, RegisterIssue, ServiceDetail } from '@/api/types'
+import type { InstanceView, RegisterIssue } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { toastError } from '@/utils/feedback'
 import { statusLabel } from '@/utils/status'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
+import ServicePicker from '@/components/ServicePicker.vue'
 
 const healthChips = [
   { value: 'all', label: '全部' },
@@ -145,7 +133,6 @@ type HealthFilter = (typeof healthChips)[number]['value']
 
 const route = useRoute()
 const router = useRouter()
-const services = ref<ServiceDetail[]>([])
 const list = ref<InstanceView[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -267,11 +254,6 @@ onMounted(async () => {
   if (h === 'online' || h === 'unhealthy') health.value = h
   const nextPage = Number(route.query.page)
   if (Number.isFinite(nextPage) && nextPage > 0) page.value = nextPage
-  try {
-    services.value = (await servicesApi.list({ page: 1, limit: 100 })).list
-  } catch {
-    services.value = []
-  }
   await fetchList()
   hydrating.value = false
 })

@@ -411,6 +411,37 @@ export interface OverviewExecutionDay {
   total: number
   success: number
   failed: number
+  canceled: number
+  running: number
+}
+
+export interface ExecutionStatsDay {
+  date: string
+  total: number
+  success: number
+  failed: number
+  canceled: number
+  running: number
+}
+
+export interface ExecutionStatsView {
+  days: ExecutionStatsDay[]
+  by_status: Record<string, number>
+}
+
+export interface TriggerStatsDay {
+  date: string
+  total: number
+  pending: number
+  claimed: number
+  fired: number
+  skipped: number
+  cancelled: number
+}
+
+export interface TriggerStatsView {
+  days: TriggerStatsDay[]
+  by_status: Record<string, number>
 }
 
 export interface OverviewUnhealthyInstance {
@@ -499,6 +530,7 @@ export interface ScheduleTriggerView {
   claimed_at?: string | null
   claim_until?: string | null
   execution_id?: string | null
+  execution_status?: string
   skip_reason?: string
   created_at: string
   updated_at: string

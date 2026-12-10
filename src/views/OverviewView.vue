@@ -1,6 +1,7 @@
 <template>
   <div class="jc-page">
     <PageHeader title="运行概览" description="先看集群是否健康、有哪些调度即将触发，再进入任务做日常操作。">
+      <DateTimeRangeFilter v-model="range" :clearable="false" @change="onRangeChange" />
       <el-button :type="autoRefresh ? 'primary' : 'default'" plain @click="autoRefresh = !autoRefresh">
         {{ autoRefresh ? '自动刷新中' : '自动刷新' }}
       </el-button>
@@ -89,11 +90,20 @@
       </div>
     </div>
 
-    <div v-if="overview?.execution_days?.length" class="day-strip jc-card">
-      <div v-for="day in overview.execution_days" :key="day.date" class="day">
-        <div class="stat-label">{{ day.date.slice(5) }}</div>
-        <div class="day-total">{{ day.total }}</div>
-        <div class="stat-sub"><span class="ok">{{ day.success }}</span> / <span :class="{ bad: day.failed > 0 }">{{ day.failed }}</span></div>
+    <div class="charts-row">
+      <div class="jc-card chart-card chart-trend">
+        <div class="list-head">
+          <h3>执行趋势</h3>
+          <span class="stat-sub">按上海自然日 · 成功 / 失败堆叠</span>
+        </div>
+        <EChart :option="trendOption" height="280px" />
+      </div>
+      <div class="jc-card chart-card chart-pie">
+        <div class="list-head">
+          <h3>执行器状态</h3>
+          <span class="stat-sub">当前实例分布</span>
+        </div>
+        <EChart :option="instancePieOption" height="280px" />
       </div>
     </div>
 
@@ -224,9 +234,12 @@ import { healthApi, overviewApi, schedulerApi } from '@/api'
 import type { Overview, OverviewFailedItem, OverviewUnhealthyInstance, OverviewUpcomingItem } from '@/api/types'
 import { useSettingsStore } from '@/stores/settings'
 import { toastError } from '@/utils/feedback'
+import { executionTrendOption, instanceStatusPieOption } from '@/utils/charts'
 import { schedulerPhaseMeta } from '@/utils/status'
-import { formatTime } from '@/utils/time'
+import { formatTime, rangeLastDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
+import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
+import EChart from '@/components/charts/EChart.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
 
@@ -239,7 +252,19 @@ const scheduler = computed(() => overview.value?.scheduler)
 const loading = ref(false)
 const regenLoading = ref(false)
 const autoRefresh = ref(true)
+const range = ref<[string, string] | null>(rangeLastDays(7))
 let refreshTimer: number | undefined
+
+const emptyCounts = { REGISTERING: 0, ONLINE: 0, SUSPECT: 0, OFFLINE: 0, DRAINING: 0 }
+
+const trendOption = computed(() => executionTrendOption(overview.value?.execution_days || []))
+const instancePieOption = computed(() =>
+  instanceStatusPieOption(overview.value?.instance_counts || emptyCounts),
+)
+
+function onRangeChange() {
+  void reload()
+}
 
 const loopItems = computed(() => {
   const s = scheduler.value
@@ -332,7 +357,10 @@ async function reload(silent = false) {
   }
   if (settings.hasCredentials) {
     try {
-      overview.value = await overviewApi.get()
+      overview.value = await overviewApi.get({
+        from: range.value?.[0],
+        to: range.value?.[1],
+      })
     } catch (err) {
       if (!silent) toastError(err, '加载概览失败')
     }
@@ -443,26 +471,17 @@ onUnmounted(() => {
   color: var(--jc-text-secondary);
   font-size: 12px;
 }
-.day-strip {
+.charts-row {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  padding: 8px 6px;
-}
-.day {
-  padding: 8px 10px 10px;
-}
-.day + .day { border-left: 1px solid var(--jc-border); }
-.day-total {
-  margin-top: 2px;
-  font-size: 18px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
 }
 @media (max-width: 1100px) {
-  .day-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .day:nth-child(5) { border-left: 0; }
-  .day:nth-child(n + 5) { border-top: 1px solid var(--jc-border); }
+  .charts-row { grid-template-columns: 1fr; }
 }
+.chart-card { padding: 8px 10px 12px; }
+.chart-card .list-head { margin-bottom: 0; }
+.chart-card .stat-sub { margin-top: 0; }
 .metric-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

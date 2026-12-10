@@ -27,10 +27,16 @@
         <el-tab-pane label="概览" name="overview">
           <div class="overview">
             <section class="basics">
-              <h3 class="jc-section-title">基本信息</h3>
+              <h3 class="jc-section-title section-title">
+                <el-icon><Document /></el-icon>
+                基本信息
+              </h3>
               <div class="traits">
                 <div v-for="item in traits" :key="item.label" class="trait" :class="{ unset: item.unset }">
-                  <span class="trait-label">{{ item.label }}</span>
+                  <span class="trait-label">
+                    <el-icon><component :is="item.icon" /></el-icon>
+                    {{ item.label }}
+                  </span>
                   <span class="trait-value">{{ item.value }}</span>
                 </div>
               </div>
@@ -76,7 +82,10 @@
               </el-col>
               <el-col :xs="24" :md="12">
                 <div class="jc-card info fill">
-                  <h3 class="jc-section-title">调度摘要</h3>
+                  <h3 class="jc-section-title section-title">
+                    <el-icon><AlarmClock /></el-icon>
+                    调度摘要
+                  </h3>
                   <el-empty v-if="!(job.schedules || []).length" description="还没有调度" :image-size="64" />
                   <div v-else class="sched-list">
                     <div v-for="item in job.schedules" :key="item.id" class="sched">
@@ -98,11 +107,25 @@
               </el-col>
             </el-row>
 
+            <div class="jc-card info section trend-card">
+              <div class="card-head">
+                <h3 class="jc-section-title section-title">
+                  <el-icon><TrendCharts /></el-icon>
+                  近 7 天执行
+                </h3>
+                <el-button link type="primary" @click="tab = 'executions'">查看详情</el-button>
+              </div>
+              <EChart :option="miniTrendOption" height="180px" />
+            </div>
+
             <el-row :gutter="20" class="section">
               <el-col :xs="24" :md="12">
                 <div class="jc-card info recent fill">
                   <div class="card-head">
-                    <h3 class="jc-section-title">最近执行</h3>
+                    <h3 class="jc-section-title section-title">
+                      <el-icon><VideoPlay /></el-icon>
+                      最近执行
+                    </h3>
                     <el-button link type="primary" @click="tab = 'executions'">全部</el-button>
                   </div>
                   <el-empty v-if="!(job.recent_executions || []).length" description="还没有执行记录" :image-size="64" />
@@ -127,7 +150,10 @@
               </el-col>
               <el-col :xs="24" :md="12">
                 <div class="jc-card info schema fill">
-                  <h3 class="jc-section-title">参数结构</h3>
+                  <h3 class="jc-section-title section-title">
+                    <el-icon><SetUp /></el-icon>
+                    参数结构
+                  </h3>
                   <pre class="json-pre">{{ prettyJson(job.params_schema) || '暂无' }}</pre>
                 </div>
               </el-col>
@@ -152,7 +178,6 @@
             v-if="tab === 'executions'"
             :service-id="serviceId"
             :job-id="job.id"
-            :params-schema="job.params_schema"
           />
         </el-tab-pane>
       </el-tabs>
@@ -188,25 +213,38 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { List } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import { jobsApi } from '@/api'
-import type { JobView } from '@/api/types'
+import { executionsApi, jobsApi } from '@/api'
+import type { ExecutionStatsView, JobView } from '@/api/types'
+import EChart from '@/components/charts/EChart.vue'
+import EntityHeader from '@/components/EntityHeader.vue'
+import JobCronPolicy from '@/components/JobCronPolicy.vue'
+import StatusTag from '@/components/StatusTag.vue'
+import TimeText from '@/components/TimeText.vue'
+import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
+import { useCrumbsStore } from '@/stores/crumbs'
+import { executionTrendOption } from '@/utils/charts'
 import { confirmDelete, toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
-import { formatTime, formatTimeTzLabel } from '@/utils/time'
 import { CONCURRENCY_POLICY_LABELS, MISFIRE_POLICY_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
-import { useCrumbsStore } from '@/stores/crumbs'
-import EntityHeader from '@/components/EntityHeader.vue'
-import StatusTag from '@/components/StatusTag.vue'
+import { formatTime, formatTimeTzLabel, rangeLastDays } from '@/utils/time'
+import JobExecutionsPanel from '@/views/panels/JobExecutionsPanel.vue'
 import JobSchedulesPanel from '@/views/panels/JobSchedulesPanel.vue'
 import JobStatesPanel from '@/views/panels/JobStatesPanel.vue'
-import TimeText from '@/components/TimeText.vue'
-import JobExecutionsPanel from '@/views/panels/JobExecutionsPanel.vue'
-import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
-import JobCronPolicy from '@/components/JobCronPolicy.vue'
+import {
+    AlarmClock,
+    CircleClose,
+    Collection,
+    Document,
+    List,
+    RefreshRight,
+    SetUp,
+    Timer,
+    TrendCharts,
+    VideoPlay,
+} from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
@@ -217,6 +255,7 @@ const job = ref<JobView | null>(null)
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const triggerVisible = ref(false)
+const execStats = ref<ExecutionStatsView | null>(null)
 const editForm = reactive({
   name: '',
   description: '',
@@ -227,12 +266,16 @@ const traits = computed(() => {
   const current = job.value
   if (!current) return []
   return [
-    { label: '数据范围', value: scopeText(current.data_scope), unset: !current.data_scope },
-    { label: '补偿', value: compensationText(current.compensation), unset: !current.compensation },
-    { label: '超时', value: timeoutText(current.default_timeout_seconds), unset: false },
-    { label: '取消', value: current.supports_cancel ? '可取消' : '不可取消', unset: false },
+    { label: '数据范围', icon: Collection, value: scopeText(current.data_scope), unset: !current.data_scope },
+    { label: '补偿', icon: RefreshRight, value: compensationText(current.compensation), unset: !current.compensation },
+    { label: '超时', icon: Timer, value: timeoutText(current.default_timeout_seconds), unset: false },
+    { label: '取消', icon: CircleClose, value: current.supports_cancel ? '可取消' : '不可取消', unset: false },
   ]
 })
+
+const miniTrendOption = computed(() =>
+  executionTrendOption(execStats.value?.days || [], { compact: true }),
+)
 
 async function copyText(text: string) {
   try {
@@ -288,12 +331,27 @@ function jobStatusLabel(status: string) {
 const serviceId = computed(() => route.params.serviceId as string)
 const jobId = computed(() => route.params.jobId as string)
 
+async function loadExecStats() {
+  const [from, to] = rangeLastDays(7)
+  try {
+    execStats.value = await executionsApi.stats({
+      from,
+      to,
+      job_id: jobId.value,
+    })
+  } catch (err) {
+    toastError(err, '加载执行趋势失败')
+    execStats.value = null
+  }
+}
+
 async function load() {
   loading.value = true
   try {
     job.value = await jobsApi.get(serviceId.value, jobId.value)
     crumbs.setServiceTitle(job.value.service_name || job.value.service_code || '服务')
     crumbs.setJobTitle(job.value.name || job.value.code)
+    if (tab.value === 'overview') await loadExecStats()
   } catch (err) {
     toastError(err, '加载任务失败')
   } finally {
@@ -355,7 +413,15 @@ async function onDelete() {
 
 watch(tab, (value) => {
   void router.replace({ query: { ...route.query, tab: value } })
+  if (value === 'overview' && job.value) void loadExecStats()
 })
+
+watch(
+  () => route.params.jobId,
+  () => {
+    void load()
+  },
+)
 
 onMounted(() => {
   void load()
@@ -376,8 +442,23 @@ onMounted(() => {
 .section {
   margin-top: 20px;
 }
+.trend-card {
+  padding: 14px 16px 10px;
+}
+.trend-card .card-head {
+  margin-bottom: 4px;
+}
 .section :deep(.el-col) {
   display: flex;
+}
+.section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-title .el-icon {
+  color: var(--jc-primary);
+  font-size: 16px;
 }
 .traits {
   display: grid;
@@ -392,11 +473,17 @@ onMounted(() => {
   background: #f8f9fc;
 }
 .trait-label {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
   color: var(--jc-text-muted);
   font-size: 12px;
   line-height: 1.4;
+}
+.trait-label .el-icon {
+  font-size: 14px;
+  color: var(--jc-primary);
 }
 .trait-value {
   display: block;

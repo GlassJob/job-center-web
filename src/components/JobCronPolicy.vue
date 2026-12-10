@@ -1,7 +1,10 @@
 <template>
   <div class="cron-policy">
     <div v-if="withTitle" class="cron-policy-head">
-      <h3 class="jc-section-title">执行器 Cron</h3>
+      <h3 class="jc-section-title section-title">
+        <el-icon><Timer /></el-icon>
+        执行器 Cron
+      </h3>
     </div>
     <el-alert
       v-if="job.executor_cron_conflict"
@@ -37,6 +40,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Timer } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { jobsApi } from '@/api'
 import type { JobView } from '@/api/types'
@@ -72,6 +76,15 @@ async function onToggle(value: string | number | boolean) {
 </script>
 
 <style scoped>
+.section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-title .el-icon {
+  color: var(--jc-primary);
+  font-size: 16px;
+}
 .cron-policy-head .jc-section-title {
   margin-bottom: 12px;
 }

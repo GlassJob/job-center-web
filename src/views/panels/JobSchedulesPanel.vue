@@ -273,7 +273,7 @@ function reload() {
 function goTriggers(row: ScheduleView) {
   void router.push({
     path: '/triggers',
-    query: { schedule_id: row.id, service_id: props.serviceId },
+    query: { schedule_id: row.id, service_id: props.serviceId, job_id: props.jobId },
   })
 }
 

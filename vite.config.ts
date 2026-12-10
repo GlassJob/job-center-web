@@ -24,6 +24,10 @@ export default defineConfig(({ mode }) => {
     preview: {
       host: '127.0.0.1',
       port: 5174,
+      proxy: {
+        '/v1': { target, changeOrigin: true },
+        '/health': { target, changeOrigin: true },
+      },
     },
   }
 })

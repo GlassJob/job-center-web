@@ -23,20 +23,7 @@
       />
       <div class="split-main">
       <div class="jc-toolbar">
-        <el-select
-          v-model="serviceId"
-          clearable
-          filterable
-          placeholder="全部服务"
-          style="width: 220px"
-        >
-          <el-option
-            v-for="item in services"
-            :key="item.id"
-            :label="`${item.name} (${item.code})`"
-            :value="item.id"
-          />
-        </el-select>
+        <ServicePicker v-model="serviceId" />
         <el-input
           v-model="keyword"
           clearable
@@ -159,8 +146,8 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { directoriesApi, jobsApi, servicesApi } from '@/api'
-import type { DirectoryNode, JobView, ScheduleSummary, ServiceDetail } from '@/api/types'
+import { directoriesApi, jobsApi } from '@/api'
+import type { DirectoryNode, JobView, ScheduleSummary } from '@/api/types'
 import { confirmAction, toastError } from '@/utils/feedback'
 import { primarySchedule, scheduleSummary } from '@/utils/schedule'
 import PageHeader from '@/components/PageHeader.vue'
@@ -168,6 +155,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
 import DirectoryTree from '@/components/DirectoryTree.vue'
+import ServicePicker from '@/components/ServicePicker.vue'
 
 const enabledChips = [
   { value: '', label: '全部' },
@@ -177,7 +165,6 @@ const enabledChips = [
 
 const route = useRoute()
 const router = useRouter()
-const services = ref<ServiceDetail[]>([])
 const list = ref<JobView[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -377,13 +364,22 @@ async function onRemoveDirectory(id: string) {
   }
 }
 
+let skipDirectoryWatch = false
 watch(serviceId, async (id, prev) => {
   if (hydrating.value) return
-  if (id !== prev) directoryId.value = ''
+  if (id !== prev && directoryId.value) {
+    skipDirectoryWatch = true
+    directoryId.value = ''
+    skipDirectoryWatch = false
+  }
   await loadJobDirectories()
   queueFetch(true)
 })
-watch([enabled, scheduleState, jobStatus, directoryId], () => queueFetch(true))
+watch([enabled, scheduleState, jobStatus], () => queueFetch(true))
+watch(directoryId, () => {
+  if (hydrating.value || skipDirectoryWatch) return
+  queueFetch(true)
+})
 watch(keyword, () => {
   if (hydrating.value) return
   if (keywordTimer) window.clearTimeout(keywordTimer)
@@ -396,11 +392,6 @@ watch([page, limit], () => {
 
 onMounted(async () => {
   hydrate()
-  try {
-    services.value = (await servicesApi.list({ page: 1, limit: 100 })).list
-  } catch {
-    services.value = []
-  }
   await loadJobDirectories()
   await fetchList()
   hydrating.value = false

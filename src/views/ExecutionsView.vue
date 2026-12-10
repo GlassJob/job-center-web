@@ -7,6 +7,22 @@
       <el-button :loading="loading" @click="reload">刷新</el-button>
     </PageHeader>
 
+    <div class="charts-row">
+      <div class="jc-card chart-card chart-trend">
+        <div class="chart-head">
+          <h3>执行趋势</h3>
+          <span class="jc-muted">与下方列表同一时间范围</span>
+        </div>
+        <EChart :option="trendOption" height="260px" />
+      </div>
+      <div class="jc-card chart-card chart-pie">
+        <div class="chart-head">
+          <h3>状态占比</h3>
+        </div>
+        <EChart :option="statusOption" height="260px" />
+      </div>
+    </div>
+
     <div class="jc-card table-card">
       <div class="jc-chips quick">
         <button
@@ -21,56 +37,21 @@
         </button>
       </div>
       <div class="jc-toolbar">
-        <el-select
-          v-model="serviceId"
-          clearable
-          filterable
-          placeholder="全部服务"
-          style="width: 200px"
-          @change="onFilter"
-        >
-          <el-option
-            v-for="item in services"
-            :key="item.id"
-            :label="`${item.name} (${item.code})`"
-            :value="item.id"
-          />
-        </el-select>
+        <ServicePicker v-model="serviceId" width="200px" @change="onServiceChange" />
+        <JobPicker v-model="jobId" :service-id="serviceId" width="220px" @change="onFilter" />
+        <InstancePicker v-model="instanceId" :service-id="serviceId" width="200px" @change="onFilter" />
         <el-input
           v-model="keyword"
           clearable
-          placeholder="搜索任务或执行 ID"
-          style="width: 220px"
-          @keyup.enter="onFilter"
-          @clear="onFilter"
-        />
-        <el-input
-          v-model="jobId"
-          clearable
-          placeholder="任务 ID"
-          style="width: 180px"
-          @keyup.enter="onFilter"
-          @clear="onFilter"
-        />
-        <el-input
-          v-model="instanceId"
-          clearable
-          placeholder="执行器 ID"
-          style="width: 180px"
+          placeholder="搜索执行 ID"
+          style="width: 200px"
           @keyup.enter="onFilter"
           @clear="onFilter"
         />
         <el-select v-model="status" clearable placeholder="状态" style="width: 140px" @change="onFilter">
           <el-option v-for="item in EXEC_STATUSES" :key="item" :label="statusLabel(item)" :value="item" />
         </el-select>
-        <el-date-picker
-          v-model="range"
-          type="datetimerange"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          value-format="YYYY-MM-DDTHH:mm:ss.SSS[Z]"
-          @change="onFilter"
-        />
+        <DateTimeRangeFilter v-model="range" :clearable="false" @change="onFilter" />
         <span class="jc-toolbar-spacer" />
         <span class="jc-muted">共 {{ total }} 条</span>
       </div>
@@ -129,16 +110,23 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { executionsApi, servicesApi } from '@/api'
-import type { ExecutionView, ServiceDetail } from '@/api/types'
+import { executionsApi } from '@/api'
+import type { ExecutionStatsView, ExecutionView } from '@/api/types'
 import { toastError } from '@/utils/feedback'
+import { executionTrendOption, statusPieOption } from '@/utils/charts'
 import { TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { statusLabel } from '@/utils/status'
+import { rangeLastDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
+import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
+import EChart from '@/components/charts/EChart.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
+import ServicePicker from '@/components/ServicePicker.vue'
+import JobPicker from '@/components/JobPicker.vue'
+import InstancePicker from '@/components/InstancePicker.vue'
 
 const EXEC_STATUSES = [
   'QUEUED',
@@ -172,12 +160,15 @@ const serviceId = ref('')
 const jobId = ref('')
 const instanceId = ref('')
 const status = ref('')
-const range = ref<[string, string] | null>(null)
-const services = ref<ServiceDetail[]>([])
+const range = ref<[string, string] | null>(rangeLastDays(7))
+const stats = ref<ExecutionStatsView | null>(null)
 const autoRefresh = ref(false)
 const hydrating = ref(true)
 let keywordTimer: number | undefined
 let refreshTimer: number | undefined
+
+const trendOption = computed(() => executionTrendOption(stats.value?.days || []))
+const statusOption = computed(() => statusPieOption(stats.value?.by_status || {}))
 
 function durationText(row: ExecutionView) {
   if (!row.started_at || !row.finished_at) return '—'
@@ -222,21 +213,49 @@ function onFilter() {
   else void fetchList()
 }
 
+function onServiceChange() {
+  if (hydrating.value) return
+  jobId.value = ''
+  instanceId.value = ''
+  onFilter()
+}
+
+async function fetchStats(silent = false) {
+  if (!range.value) {
+    stats.value = null
+    return
+  }
+  try {
+    stats.value = await executionsApi.stats({
+      from: range.value[0],
+      to: range.value[1],
+      service_id: serviceId.value || undefined,
+      job_id: jobId.value.trim() || undefined,
+    })
+  } catch (err) {
+    if (!silent) toastError(err, '加载执行统计失败')
+    stats.value = null
+  }
+}
+
 async function fetchList(silent = false) {
   if (!silent) loading.value = true
   writeQuery()
   try {
-    const res = await executionsApi.list({
-      page: page.value,
-      limit: limit.value,
-      keyword: keyword.value.trim() || undefined,
-      service_id: serviceId.value || undefined,
-      job_id: jobId.value.trim() || undefined,
-      instance_id: instanceId.value.trim() || undefined,
-      status: status.value || undefined,
-      created_from: range.value?.[0] || undefined,
-      created_to: range.value?.[1] || undefined,
-    })
+    const [res] = await Promise.all([
+      executionsApi.list({
+        page: page.value,
+        limit: limit.value,
+        keyword: keyword.value.trim() || undefined,
+        service_id: serviceId.value || undefined,
+        job_id: jobId.value.trim() || undefined,
+        instance_id: instanceId.value.trim() || undefined,
+        status: status.value || undefined,
+        created_from: range.value?.[0] || undefined,
+        created_to: range.value?.[1] || undefined,
+      }),
+      fetchStats(silent),
+    ])
     list.value = res.list
     total.value = res.total
   } catch (err) {
@@ -279,12 +298,6 @@ onMounted(async () => {
   const nextPage = Number(route.query.page)
   if (Number.isFinite(nextPage) && nextPage > 0) page.value = nextPage
   if (status.value === 'RUNNING') autoRefresh.value = true
-  try {
-    const res = await servicesApi.list({ page: 1, limit: 100 })
-    services.value = res.list
-  } catch {
-    services.value = []
-  }
   await fetchList()
   hydrating.value = false
 })
@@ -296,6 +309,25 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.charts-row {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1100px) {
+  .charts-row { grid-template-columns: 1fr; }
+}
+.chart-card { padding: 10px 12px 12px; }
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+.chart-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .table-card { padding: 16px 16px 8px; }
 .quick { margin-bottom: 12px; }
 .name { font-weight: 600; }

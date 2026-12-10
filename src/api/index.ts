@@ -19,6 +19,7 @@ import type {
   DeleteServiceResult,
   DirectoryNode,
   ExecutionLogView,
+  ExecutionStatsView,
   ExecutionView,
   HealthStatus,
   InstanceView,
@@ -32,6 +33,7 @@ import type {
   RegenerateScheduleResult,
   ScheduleTriggerView,
   SchedulerStatus,
+  TriggerStatsView,
   PatchClientInput,
   PatchCredentialInput,
   PatchJobInput,
@@ -58,7 +60,8 @@ export const healthApi = {
 }
 
 export const overviewApi = {
-  get: () => request<Overview>('GET', '/v1/admin/overview'),
+  get: (query: { from?: string; to?: string } = {}) =>
+    request<Overview>('GET', '/v1/admin/overview', { query }),
 }
 
 export const schedulerApi = {
@@ -69,6 +72,13 @@ export const schedulerApi = {
 export const triggersApi = {
   list: (query: PageQuery = {}) =>
     request<ListResult<ScheduleTriggerView>>('GET', '/v1/admin/triggers', { query }).then(normalizeList),
+  stats: (query: {
+    from: string
+    to: string
+    service_id?: string
+    job_id?: string
+    schedule_id?: string
+  }) => request<TriggerStatsView>('GET', '/v1/admin/triggers/stats', { query }),
 }
 
 export const directoriesApi = {
@@ -223,6 +233,8 @@ export const statesApi = {
 export const executionsApi = {
   list: (query: PageQuery = {}) =>
     request<ListResult<ExecutionView>>('GET', '/v1/admin/executions', { query }).then(normalizeList),
+  stats: (query: { from: string; to: string; service_id?: string; job_id?: string }) =>
+    request<ExecutionStatsView>('GET', '/v1/admin/executions/stats', { query }),
   listByJob: (serviceId: string, jobId: string, query: PageQuery = {}) =>
     request<ListResult<ExecutionView>>(
       'GET',

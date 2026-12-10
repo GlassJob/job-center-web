@@ -7,15 +7,14 @@
         <el-form-item label="服务地址">
           <el-input
             v-model="conn.baseUrl"
-            placeholder="http://127.0.0.1:8080"
+            placeholder="留空 / getCurrentDomain = 当前域名"
             clearable
           />
           <div class="hint">
-            留空或填写 <code>/</code> 时使用相对路径，开发环境下由 Vite 将
-            <code>/v1</code> 与 <code>/health</code> 代理到
-            <code>{{ proxyTarget }}</code>（可通过环境变量 <code>VITE_JC_PROXY_TARGET</code> 覆盖），从而避免跨域。
-            直接填写后端地址则由浏览器发起跨域请求。
-            浏览器里还没保存的客户端和操作者字段，会用 <code>.env.local</code> 里的开发环境变量补上。
+            生产构建默认 <code>getCurrentDomain</code>（当前协议 + 域名，不额外加端口）。
+            留空或 <code>/</code> 走相对路径；开发环境由 Vite 把 <code>/v1</code>、<code>/health</code> 代理到
+            <code>{{ proxyTarget }}</code>。
+            也可填完整后端地址。未保存的客户端和操作者字段会用 <code>.env.local</code> 补齐。
           </div>
         </el-form-item>
         <el-form-item label="客户端 ID" required>
@@ -51,13 +50,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import { healthApi, servicesApi } from '@/api'
-import { prettyJson } from '@/utils/json'
-import { toastError } from '@/utils/feedback'
-import { useSettingsStore, type ConnectionSettings } from '@/stores/settings'
 import PageHeader from '@/components/PageHeader.vue'
+import { useSettingsStore, type ConnectionSettings } from '@/stores/settings'
+import { toastError } from '@/utils/feedback'
+import { prettyJson } from '@/utils/json'
+import { ElMessage } from 'element-plus'
+import { ref } from 'vue'
 
 const settings = useSettingsStore()
 const conn = ref<ConnectionSettings>({

@@ -35,6 +35,13 @@ export function toRfc3339Utc(date: Date): string {
   return date.toISOString()
 }
 
+/** 相对当前时刻往前推 N 天的 [from, to]（RFC3339 UTC）。 */
+export function rangeLastDays(days: number, now = new Date()): [string, string] {
+  const end = now
+  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
+  return [toRfc3339Utc(start), toRfc3339Utc(end)]
+}
+
 /** 相对时间，适合列表扫读；精确时间用 formatTime 放在提示里。 */
 export function formatRelative(value?: string | null, now = Date.now()): string {
   if (!value) return '—'

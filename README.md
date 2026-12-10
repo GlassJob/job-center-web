@@ -39,21 +39,21 @@ pnpm preview
 
 | 字段 | 说明 |
 | --- | --- |
-| Base URL | Job Center 根地址。默认占位为 `http://127.0.0.1:8080`。**留空或填写 `/`** 时使用相对路径，开发环境走 Vite 代理，可避免浏览器跨域。 |
+| Base URL | Job Center 根地址。生产默认 `getCurrentDomain`（当前协议+域名，同域部署无需改）。**留空或 `/`** 为相对路径，开发走 Vite 代理。 |
 | Client ID / Secret | Admin API 的 HMAC 凭证，仅保存在本机 `localStorage`，关闭一次性密钥弹窗后不会再存储明文。 |
 | Operator ID / Name | 写入请求头并进入审计的操作者信息。 |
 
 保存后可点击「测试连接」：先探测 `/health/*`（无需签名），再发起带签名的 `GET /v1/admin/services?limit=1`。
 
-## Vite 代理
+## 环境变量（对齐 buildadmin）
 
-开发服务器会把 `/v1` 和 `/health` 代理到 Job Center，默认目标为 `http://127.0.0.1:8080`。如需改目标，可在 `.env.local` 中设置：
+| 文件 | 作用 |
+| --- | --- |
+| `.env.development` | 本地：`VITE_JC_BASE_URL` 留空 + `VITE_JC_PROXY_TARGET` 指向本机 job-center |
+| `.env.production` | 线上：`VITE_JC_BASE_URL=getCurrentDomain`，运行时取 `location.protocol + '//' + location.host` |
+| `.env.local` | 本机密钥等，git 忽略；不要写 `VITE_JC_BASE_URL`，以免覆盖生产值 |
 
-```bash
-VITE_JC_PROXY_TARGET=http://127.0.0.1:8080
-```
-
-`.env.local` 已被 git 忽略，请勿把真实密钥提交到仓库。
+开发服务器会把 `/v1`、`/health` 代理到 `VITE_JC_PROXY_TARGET`（默认 `http://127.0.0.1:8080`）。
 
 ## 鉴权说明
 
