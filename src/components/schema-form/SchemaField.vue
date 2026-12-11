@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Delete, InfoFilled, Plus } from '@element-plus/icons-vue'
 import {
     ElButton,
     ElDatePicker,
     ElFormItem,
+    ElIcon,
     ElInput,
     ElInputNumber,
     ElOption,
     ElSelect,
     ElSwitch,
     ElTimePicker,
+    ElTooltip,
 } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { child, clone, kind, obj, own, propertyKeys, put, safeProps, seed, uiFor, unsupported, visible } from './core'
@@ -324,11 +326,18 @@ function timeSet(v: unknown) {
     :data-path="path"
   >
     <el-form-item
-      :label="fieldLabel"
       :required="required"
       :error="error || rawError"
       :class="{ 'gs-item--compact': compact, 'gs-item--nolabel': !fieldLabel }"
     >
+      <template v-if="fieldLabel" #label>
+        <span class="gs-label">
+          <span>{{ fieldLabel }}</span> 
+          <el-tooltip v-if="s.description" :content="s.description" placement="top" :show-after="200">
+            <el-icon class="gs-label-tip" :size="14"><InfoFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <div class="gs-control">
         <component
           v-if="custom && depth < maxDepth"
@@ -496,7 +505,6 @@ function timeSet(v: unknown) {
           @update:model-value="set"
           @blur="emit('blur')"
         />
-        <small v-if="s.description && !compact" class="gs-description">{{ s.description }}</small>
       </div>
     </el-form-item>
   </div>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {shallowRef, ref, computed, watch, nextTick} from 'vue'
-import {ElForm, ElInput, ElButton, ElRadioGroup, ElRadioButton, ElAlert} from 'element-plus'
+import { ElAlert, ElButton, ElForm, ElInput, ElRadioButton, ElRadioGroup } from 'element-plus'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import SchemaField from './SchemaField.vue'
-import {clone, defaults, validator, at} from './core'
-import type {Json, Schema, UISchema, Widgets, Issue} from './types'
+import { at, clone, defaults, validator } from './core'
+import type { Issue, Json, Schema, UISchema, Widgets } from './types'
 
 const p = withDefaults(defineProps<{
   schema: Schema;
@@ -21,7 +21,7 @@ const p = withDefaults(defineProps<{
 }>(), {
   uiSchema: () => ({}),
   widgets: () => ({}),
-  labelWidth: '120px',
+  labelWidth: 'auto',
   labelPosition: 'left',
   validateTrigger: 'blur',
   maxDepth: 30,
@@ -154,7 +154,12 @@ defineExpose({validate, getData, setData, resetFields, clearValidate, getErrors,
       <el-radio-button value="split">双栏</el-radio-button>
     </el-radio-group>
     <div :class="{'gs-split':mode==='split'}">
-      <el-form v-if="mode!=='json'" :label-width="labelWidth" :label-position="labelPosition" @submit.prevent>
+      <el-form
+        v-if="mode!=='json'"
+        :label-width="labelWidth"
+        :label-position="mode === 'split' ? 'top' : labelPosition"
+        @submit.prevent
+      >
         <SchemaField :schema="schema" :model-value="data" :root="data" path="" :ui="uiSchema" :widgets="widgets"
                      :errors="issues" :readonly="readonly" :disabled="disabled" :max-depth="maxDepth"
                      @update:model-value="update" @blur="onBlur"/>
