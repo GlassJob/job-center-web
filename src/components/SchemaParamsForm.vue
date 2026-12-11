@@ -1,10 +1,5 @@
 <template>
   <div class="schema-params">
-    <div class="bar">
-      <span class="label">{{ label }}</span>
-      <span class="spacer" />
-      <el-button v-if="clearable" link type="primary" @click="clear">清空</el-button>
-    </div>
     <JsonSchemaForm
       :key="formKey"
       ref="formRef"
@@ -29,14 +24,10 @@ const LOOSE_OBJECT_SCHEMA: Schema = { type: 'object', additionalProperties: true
 
 const props = withDefaults(
   defineProps<{
-    label?: string
-    clearable?: boolean
     emptyAs?: 'object' | 'null'
     schema?: JsonObject | null
   }>(),
   {
-    label: '参数',
-    clearable: false,
     emptyAs: 'object',
     schema: null,
   },
@@ -80,12 +71,6 @@ function onUpdate(value: Json | undefined) {
   model.value = asObject(value)
 }
 
-function clear() {
-  const empty = props.emptyAs === 'null' ? null : {}
-  model.value = empty
-  formKey.value += 1
-}
-
 async function validate(): Promise<JsonObject | null> {
   const result = await formRef.value?.validate()
   if (!result?.valid) {
@@ -113,18 +98,5 @@ defineExpose({ validate })
 <style scoped>
 .schema-params {
   width: 100%;
-}
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.label {
-  font-weight: 600;
-  font-size: 13px;
-}
-.spacer {
-  flex: 1;
 }
 </style>

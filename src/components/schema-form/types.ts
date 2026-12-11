@@ -34,7 +34,12 @@ export interface SchemaObject {
 export interface UIField {
   widget?: string
   props?: Record<string, unknown>
+  /** Enum option labels: map by stringified value, or array aligned with enum order. */
+  enumLabels?: Record<string, string> | string[]
+  /** Object-level field order (property names). Takes precedence over per-field order when listed. */
+  propertyOrder?: string[]
   span?: number
+  /** Per-field sort weight; lower first. Unset fields keep relative Object.keys order after ordered ones. */
   order?: number
   hidden?: boolean
   readonly?: boolean

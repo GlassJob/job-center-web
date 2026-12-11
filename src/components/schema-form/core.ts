@@ -1,6 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020'
 import addFormats from 'ajv-formats'
-import type {Json, Schema, UIField, UISchema, Validation} from './types'
+import type {Json, Schema, SchemaObject, UIField, UISchema, Validation} from './types'
 
 export const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 export const obj = (v: unknown): v is Record<string, Json> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -33,6 +33,28 @@ export function uiFor(s: Schema, p: string, ui: UISchema): UIField {
     const a = typeof s === 'object' ? s['x-ui'] ?? {} : {};
     const b = ui[p] ?? {};
     return {...a, ...b, props: {...a.props, ...b.props}}
+}
+
+/** Stable property key order: propertyOrder, then per-field order, then Object.keys index. */
+export function propertyKeys(s: SchemaObject, path: string, ui: UISchema): string[] {
+    const props = s.properties ?? {}
+    const keys = Object.keys(props)
+    if (keys.length <= 1) return keys
+    const listed = uiFor(s, path, ui).propertyOrder
+    const listedIndex = new Map<string, number>()
+    if (Array.isArray(listed)) {
+        listed.forEach((name, i) => {
+            if (typeof name === 'string' && name && !listedIndex.has(name)) listedIndex.set(name, i)
+        })
+    }
+    const weight = (k: string) => {
+        const fromList = listedIndex.get(k)
+        if (fromList !== undefined) return fromList
+        const order = uiFor(props[k], child(path, k), ui).order
+        if (typeof order === 'number' && Number.isFinite(order)) return 1_000_000 + order
+        return 2_000_000 + keys.indexOf(k)
+    }
+    return [...keys].sort((a, b) => weight(a) - weight(b) || keys.indexOf(a) - keys.indexOf(b))
 }
 
 export function kind(s: Schema): string {

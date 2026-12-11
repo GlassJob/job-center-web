@@ -151,9 +151,7 @@
             ref="paramsEditor"
             v-model="form.defaultParams"
             :schema="paramsSchema"
-            clearable
             empty-as="null"
-            label="默认参数"
           />
           <el-checkbox v-if="editing" v-model="form.clearParams">清空默认参数</el-checkbox>
         </el-descriptions-item>

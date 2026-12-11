@@ -13,7 +13,7 @@ import {
 } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
 import type { Json, Schema, SchemaObject, UISchema, Widgets, Issue } from './types'
-import { clone, own, obj, put, child, kind, seed, uiFor, safeProps, visible, unsupported } from './core'
+import { clone, own, obj, put, child, kind, seed, uiFor, propertyKeys, safeProps, visible, unsupported } from './core'
 
 const p = withDefaults(
   defineProps<{
@@ -63,13 +63,7 @@ const fallback = computed(
     (p.modelValue !== undefined &&
       ((type.value === 'object' && !obj(p.modelValue)) || (type.value === 'array' && !Array.isArray(p.modelValue)))),
 )
-const keys = computed(() =>
-  Object.keys(s.value.properties ?? {}).sort(
-    (a, b) =>
-      (uiFor(s.value.properties![a], child(p.path, a), p.ui).order ?? 0) -
-      (uiFor(s.value.properties![b], child(p.path, b), p.ui).order ?? 0),
-  ),
-)
+const keys = computed(() => propertyKeys(s.value, p.path, p.ui))
 const data = computed(() => (obj(p.modelValue) ? p.modelValue : {}))
 const arr = computed(() => (Array.isArray(p.modelValue) ? p.modelValue : []))
 const error = computed(() => p.errors.filter((e) => e.path === p.path).map((e) => e.message).join('; '))
@@ -173,6 +167,23 @@ function applyRaw() {
 const enumIndex = computed(
   () => s.value.enum?.findIndex((v) => JSON.stringify(v) === JSON.stringify(p.modelValue)) ?? -1,
 )
+
+function enumOptionLabel(option: Json, index: number): string {
+  const labels = cfg.value.enumLabels
+  if (Array.isArray(labels)) {
+    const byIndex = labels[index]
+    if (typeof byIndex === 'string' && byIndex) return byIndex
+  } else if (labels && typeof labels === 'object') {
+    const key =
+      typeof option === 'string' || typeof option === 'number' || typeof option === 'boolean'
+        ? String(option)
+        : JSON.stringify(option)
+    const byValue = labels[key]
+    if (typeof byValue === 'string' && byValue) return byValue
+  }
+  return typeof option === 'string' ? option : JSON.stringify(option)
+}
+
 const inputText = computed(() => (typeof p.modelValue === 'string' ? p.modelValue : undefined))
 const inputNumber = computed(() => (typeof p.modelValue === 'number' ? p.modelValue : undefined))
 
@@ -339,7 +350,7 @@ function timeSet(v: unknown) {
             v-for="(option, i) in s.enum"
             :key="i"
             :value="i"
-            :label="typeof option === 'string' ? option : JSON.stringify(option)"
+            :label="enumOptionLabel(option, i)"
           />
         </el-select>
         <span v-else-if="type === 'const'">{{ JSON.stringify(s.const) }}</span>

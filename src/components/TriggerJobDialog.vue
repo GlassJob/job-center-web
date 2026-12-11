@@ -47,7 +47,7 @@
         </el-select>
       </el-form-item>
       <el-form-item label="参数">
-        <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" label="参数" />
+        <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" />
       </el-form-item>
       <el-form-item label="指定实例">
         <el-select
