@@ -50,10 +50,11 @@ pnpm preview
 | 文件 | 作用 |
 | --- | --- |
 | `.env.development` | 本地：`VITE_JC_BASE_URL` 留空 + `VITE_JC_PROXY_TARGET` 指向本机 job-center |
-| `.env.production` | 线上：`VITE_JC_BASE_URL=getCurrentDomain`，运行时取 `location.protocol + '//' + location.host` |
-| `.env.local` | 本机密钥等，git 忽略；不要写 `VITE_JC_BASE_URL`，以免覆盖生产值 |
+| `.env.production` | 线上：`VITE_JC_BASE_URL=getCurrentDomain`（或固定后端 URL）；**服务地址仅打包时设定，运行时不可改** |
+| `.env.development.local` | 本机密钥等（`VITE_JC_CLIENT_ID` / `SECRET`），git 忽略；**仅开发模式加载**，不会打进生产包 |
+| `.env.local` | 勿放客户端密钥：生产 `vite build` 也会加载该文件 |
 
-开发服务器会把 `/v1`、`/health` 代理到 `VITE_JC_PROXY_TARGET`（默认 `http://127.0.0.1:8080`）。
+开发服务器会把 `/v1`、`/health` 代理到 `VITE_JC_PROXY_TARGET`（默认 `http://127.0.0.1:8080`）。未配置凭证时进入 `/login`；生产设置页只管理本机凭证，服务地址只读展示构建配置。
 
 ## 鉴权说明
 

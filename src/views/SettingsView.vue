@@ -1,28 +1,24 @@
 <template>
   <div class="jc-page">
-    <PageHeader title="连接设置" description="配置任务中心地址与 HMAC 凭证。密钥仅保存在本机浏览器，不会写入仓库。" />
+    <PageHeader title="连接设置" description="服务地址由构建配置决定；此处只管理本机 HMAC 凭证。" />
 
     <div class="jc-card form-card">
       <el-form label-width="140px" @submit.prevent="onSave">
         <el-form-item label="服务地址">
-          <el-input
-            v-model="conn.baseUrl"
-            placeholder="留空 / getCurrentDomain = 当前域名"
-            clearable
-          />
+          <el-input :model-value="baseUrlDisplay" disabled />
           <div class="hint">
-            生产构建默认 <code>getCurrentDomain</code>（当前协议 + 域名，不额外加端口）。
-            留空或 <code>/</code> 走相对路径；开发环境由 Vite 把 <code>/v1</code>、<code>/health</code> 代理到
-            <code>{{ proxyTarget }}</code>。
-            也可填完整后端地址。未保存的客户端和操作者字段会用 <code>.env.local</code> 补齐。
+            打包时由 <code>VITE_JC_BASE_URL</code> 注入（当前构建值
+            <code>{{ baseUrlRaw || '（空，相对路径）' }}</code>）。
+            生产常用 <code>getCurrentDomain</code>；开发留空则走 Vite 代理
+            <code>{{ proxyTarget }}</code>。运行时不可在此修改。
           </div>
         </el-form-item>
         <el-form-item label="客户端 ID" required>
-          <el-input v-model="conn.clientId" placeholder="管理端客户端 ID" clearable />
+          <el-input v-model="clientId" placeholder="管理端客户端 ID" clearable />
         </el-form-item>
         <el-form-item label="客户端密钥" required>
           <el-input
-            v-model="conn.clientSecret"
+            v-model="clientSecret"
             type="password"
             show-password
             placeholder="仅保存在本机浏览器"
@@ -30,14 +26,15 @@
           />
         </el-form-item>
         <el-form-item label="操作者 ID">
-          <el-input v-model="conn.operatorId" placeholder="写入审计的操作者 ID" clearable />
+          <el-input v-model="operatorId" placeholder="写入审计的操作者 ID" clearable />
         </el-form-item>
         <el-form-item label="操作者名称">
-          <el-input v-model="conn.operatorName" placeholder="写入审计的操作者名称" clearable />
+          <el-input v-model="operatorName" placeholder="写入审计的操作者名称" clearable />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" native-type="submit">保存</el-button>
           <el-button :loading="testing" @click="onTest">测试连接</el-button>
+          <el-button type="danger" plain @click="onLogout">清除凭证并退出</el-button>
         </el-form-item>
       </el-form>
 
@@ -52,37 +49,65 @@
 <script setup lang="ts">
 import { healthApi, servicesApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
-import { useSettingsStore, type ConnectionSettings } from '@/stores/settings'
+import { configuredBaseUrlRaw, useSettingsStore } from '@/stores/settings'
 import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
-import { ElMessage } from 'element-plus'
-import { ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 const settings = useSettingsStore()
-const conn = ref<ConnectionSettings>({
-  baseUrl: settings.settings.baseUrl,
-  clientId: settings.settings.clientId,
-  clientSecret: settings.settings.clientSecret,
-  operatorId: settings.settings.operatorId,
-  operatorName: settings.settings.operatorName,
-})
+const router = useRouter()
+const clientId = ref(settings.settings.clientId)
+const clientSecret = ref(settings.settings.clientSecret)
+const operatorId = ref(settings.settings.operatorId)
+const operatorName = ref(settings.settings.operatorName)
 const saving = ref(false)
 const testing = ref(false)
 const testResult = ref<{ ok: boolean; detail: string } | null>(null)
 const proxyTarget = import.meta.env.VITE_JC_PROXY_TARGET || 'http://127.0.0.1:8080'
+const baseUrlRaw = configuredBaseUrlRaw()
+const baseUrlDisplay = computed(() => settings.resolvedBaseUrl || '（相对路径 / 当前站点）')
+
+function creds() {
+  return {
+    clientId: clientId.value,
+    clientSecret: clientSecret.value,
+    operatorId: operatorId.value,
+    operatorName: operatorName.value,
+  }
+}
 
 function onSave() {
+  if (!clientId.value.trim() || !clientSecret.value) {
+    ElMessage.warning('客户端 ID 和密钥不能为空')
+    return
+  }
   saving.value = true
   try {
-    settings.save({ ...conn.value })
+    settings.save(creds())
     ElMessage.success('已保存到本机浏览器')
   } finally {
     saving.value = false
   }
 }
 
+async function onLogout() {
+  try {
+    await ElMessageBox.confirm('将清除本机保存的客户端凭证，并返回连接配置页。', '清除凭证', {
+      type: 'warning',
+      confirmButtonText: '清除并退出',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  settings.clearCredentials()
+  await router.replace({ name: 'login' })
+}
+
 async function onTest() {
-  settings.save({ ...conn.value })
+  settings.save(creds())
   testing.value = true
   testResult.value = null
   try {

@@ -1,7 +1,14 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import { useSettingsStore } from '@/stores/settings'
 
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: '连接配置', public: true },
+  },
   {
     path: '/',
     component: AdminLayout,
@@ -92,6 +99,20 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+})
+
+router.beforeEach((to) => {
+  const settings = useSettingsStore()
+  const isPublic = Boolean(to.meta.public)
+  if (!settings.hasCredentials) {
+    if (isPublic) return true
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.name === 'login') {
+    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/'
+    return redirect.startsWith('/') ? redirect : '/'
+  }
+  return true
 })
 
 router.afterEach((to) => {
