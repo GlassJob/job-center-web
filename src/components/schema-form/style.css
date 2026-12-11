@@ -36,9 +36,22 @@
   line-height: normal;
 }
 
+/* 无 label（如根 object）时不要占 label-width */
+.gs-item--nolabel > .el-form-item__label {
+  display: none !important;
+  width: 0 !important;
+  padding: 0 !important;
+}
+
+.el-form--label-left .gs-item--nolabel > .el-form-item__content,
+.el-form--label-right .gs-item--nolabel > .el-form-item__content {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
 .gs-control {
-  width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .gs-control > .el-input,
@@ -46,6 +59,9 @@
 .gs-control > .el-date-editor,
 .gs-control > .el-input-number {
   max-width: 100%;
+}
+
+.gs-control > .el-textarea {
   width: 100%;
 }
 
@@ -61,15 +77,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.gs-array-empty {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px dashed var(--el-border-color);
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  background: var(--el-fill-color-blank);
 }
 
 .gs-array-item {

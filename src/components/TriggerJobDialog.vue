@@ -3,6 +3,7 @@
     :model-value="modelValue"
     width="760px"
     destroy-on-close
+    align-center
     class="trigger-dialog"
     @close="emit('update:modelValue', false)"
   >
@@ -18,56 +19,64 @@
       </div>
     </template>
 
-    <el-form label-width="120px">
-      <el-form-item label="预填参数来源">
-        <el-select
-          v-model="prefillId"
-          clearable
-          filterable
-          placeholder="选择调度或最近一次执行"
-          style="width: 100%"
-          @change="applyPrefill"
-        >
-          <el-option-group v-if="schedules.length" label="调度">
+    <div class="trigger-body">
+      <el-form class="trigger-meta" label-width="108px" label-position="left" @submit.prevent>
+        <el-form-item label="指定实例">
+          <el-select
+            v-model="instanceId"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+            placeholder="可选，优先列出已注册该任务的在线实例"
+            style="width: 100%"
+          >
             <el-option
-              v-for="item in schedules"
+              v-for="item in instanceOptions"
               :key="item.id"
-              :label="`${item.name} (${item.code})`"
-              :value="`schedule:${item.id}`"
+              :label="instanceLabel(item)"
+              :value="item.id"
             />
-          </el-option-group>
-          <el-option-group v-if="recent.length" label="最近执行">
-            <el-option
-              v-for="item in recent"
-              :key="item.id"
-              :label="executionLabel(item)"
-              :value="`execution:${item.id}`"
-            />
-          </el-option-group>
-        </el-select>
-      </el-form-item>
-      <el-form-item label="参数">
-        <SchemaParamsForm ref="paramsEditor" v-model="params" :schema="paramsSchema" />
-      </el-form-item>
-      <el-form-item label="指定实例">
-        <el-select
-          v-model="instanceId"
-          clearable
-          filterable
-          allow-create
-          default-first-option
-          placeholder="可选，优先列出已注册该任务的在线实例"
-          style="width: 100%"
-        >
-          <el-option
-            v-for="item in instanceOptions"
-            :key="item.id"
-            :label="instanceLabel(item)"
-            :value="item.id"
-          />
-        </el-select>
-      </el-form-item>
-    </el-form>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="预填来源" class="is-last">
+          <el-select
+            v-model="prefillId"
+            clearable
+            filterable
+            placeholder="选择调度或最近一次执行"
+            style="width: 100%"
+            @change="applyPrefill"
+          >
+            <el-option-group v-if="schedules.length" label="调度">
+              <el-option
+                v-for="item in schedules"
+                :key="item.id"
+                :label="`${item.name} (${item.code})`"
+                :value="`schedule:${item.id}`"
+              />
+            </el-option-group>
+            <el-option-group v-if="recent.length" label="最近执行">
+              <el-option
+                v-for="item in recent"
+                :key="item.id"
+                :label="executionLabel(item)"
+                :value="`execution:${item.id}`"
+              />
+            </el-option-group>
+          </el-select>
+        </el-form-item>
+      </el-form>
+
+      <SchemaParamsForm
+        ref="paramsEditor"
+        v-model="params"
+        :schema="paramsSchema"
+        title="执行参数"
+        :hint="paramsHint"
+      />
+    </div>
+
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
       <el-button type="primary" :loading="triggering" @click="onTrigger">触发执行</el-button>
@@ -86,7 +95,6 @@ import { statusLabel } from '@/utils/status'
 import { formatTime } from '@/utils/time'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 
 const props = defineProps<{
   modelValue: boolean
@@ -94,16 +102,14 @@ const props = defineProps<{
   jobId: string
   jobName?: string
   serviceName?: string
-  jumpOnSuccess?: boolean
   paramsSchema?: JsonObject | null
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  triggered: [executionId: string]
+  triggered: [payload: { executionId: string; replay: boolean }]
 }>()
 
-const router = useRouter()
 const session = useSessionStore()
 const schedules = ref<ScheduleView[]>([])
 const recent = ref<ExecutionView[]>([])
@@ -113,6 +119,21 @@ const params = ref<JsonObject>({})
 const instanceId = ref('')
 const triggering = ref(false)
 const paramsEditor = ref<InstanceType<typeof SchemaParamsForm>>()
+
+const paramsHint = computed(() => {
+  const schema = props.paramsSchema
+  if (!schema || Array.isArray(schema)) return '无结构声明，可直接编辑 JSON'
+  const properties = schema.properties
+  if (
+    properties &&
+    typeof properties === 'object' &&
+    !Array.isArray(properties) &&
+    Object.keys(properties).length > 0
+  ) {
+    return '按任务声明的结构填写'
+  }
+  return '无结构声明，可直接编辑 JSON'
+})
 
 const instanceOptions = computed(() => {
   const registered = instances.value.filter((item) =>
@@ -210,14 +231,11 @@ async function onTrigger() {
       message: result.message || (result.idempotent_replay ? '已打开已有执行' : ''),
       triggeredAt: new Date().toISOString(),
     })
-    ElMessage.success(result.idempotent_replay ? '已打开已有执行' : '已触发')
-    emit('triggered', result.execution_id)
+    const replay = !!result.idempotent_replay
+    ElMessage.success(replay ? '已打开已有执行' : '已触发')
     emit('update:modelValue', false)
-    if (props.jumpOnSuccess !== false) {
-      void router.push(
-        `/services/${props.serviceId}/jobs/${props.jobId}/executions/${result.execution_id}`,
-      )
-    }
+    // 确认跳转交给父页面，避免本弹窗 destroy-on-close 冲掉 MessageBox
+    emit('triggered', { executionId: result.execution_id, replay })
   } catch (err) {
     toastError(err, '触发失败')
   } finally {
@@ -266,5 +284,52 @@ watch(
 .trail-v {
   color: var(--jc-text);
   font-weight: 600;
+}
+
+.trigger-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trigger-meta {
+  margin: 0;
+  padding: 4px 2px 0;
+}
+
+.trigger-meta :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.trigger-meta :deep(.el-form-item.is-last) {
+  margin-bottom: 0;
+}
+
+.trigger-meta :deep(.el-form-item__label) {
+  color: var(--jc-text-secondary);
+}
+</style>
+
+<style>
+/* dialog 本体无 scoped：收紧内容区内边距，参数区可滚动 */
+.trigger-dialog.el-dialog {
+  max-height: min(88vh, 920px);
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+}
+.trigger-dialog .el-dialog__header {
+  padding: 16px 20px 10px;
+  margin-right: 0;
+}
+.trigger-dialog .el-dialog__body {
+  padding: 8px 20px 4px;
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.trigger-dialog .el-dialog__footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--jc-border);
 }
 </style>

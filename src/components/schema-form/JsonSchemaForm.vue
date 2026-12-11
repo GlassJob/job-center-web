@@ -22,7 +22,7 @@ const p = withDefaults(defineProps<{
   uiSchema: () => ({}),
   widgets: () => ({}),
   labelWidth: '120px',
-  labelPosition: 'top',
+  labelPosition: 'left',
   validateTrigger: 'blur',
   maxDepth: 30,
   mode: 'form'

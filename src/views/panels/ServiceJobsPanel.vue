@@ -108,6 +108,7 @@
       :job-name="triggerJob?.name"
       :service-name="triggerJob?.service_name || triggerJob?.service_code"
       :params-schema="triggerJob?.params_schema"
+      @triggered="onTriggered"
     />
   </div>
 </template>
@@ -118,7 +119,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { directoriesApi, jobsApi } from '@/api'
 import type { DirectoryNode, JobView } from '@/api/types'
-import { confirmAction, confirmDelete, toastError } from '@/utils/feedback'
+import { confirmAction, confirmDelete, confirmViewExecution, toastError } from '@/utils/feedback'
 import { formatTime } from '@/utils/time'
 import StatusTag from '@/components/StatusTag.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
@@ -181,6 +182,16 @@ function reload() {
 function openTrigger(row: JobView) {
   triggerJob.value = row
   triggerVisible.value = true
+}
+
+async function onTriggered(payload: { executionId: string; replay: boolean }) {
+  const job = triggerJob.value
+  if (!job) return
+  if (await confirmViewExecution(payload.replay)) {
+    void router.push(
+      `/services/${props.serviceId}/jobs/${job.id}/executions/${payload.executionId}`,
+    )
+  }
 }
 
 function openCreate() {

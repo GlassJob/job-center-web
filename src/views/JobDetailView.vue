@@ -176,6 +176,7 @@
         <el-tab-pane label="执行" name="executions">
           <JobExecutionsPanel
             v-if="tab === 'executions'"
+            ref="executionsPanel"
             :service-id="serviceId"
             :job-id="job.id"
           />
@@ -208,6 +209,7 @@
       :job-name="job?.name"
       :service-name="job?.service_name || job?.service_code"
       :params-schema="job?.params_schema"
+      @triggered="onTriggered"
     />
   </div>
 </template>
@@ -223,7 +225,7 @@ import TimeText from '@/components/TimeText.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
 import { useCrumbsStore } from '@/stores/crumbs'
 import { executionTrendOption } from '@/utils/charts'
-import { confirmDelete, toastError } from '@/utils/feedback'
+import { confirmDelete, confirmViewExecution, toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { CONCURRENCY_POLICY_LABELS, MISFIRE_POLICY_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { formatTime, formatTimeTzLabel, rangeLastDays } from '@/utils/time'
@@ -255,6 +257,7 @@ const job = ref<JobView | null>(null)
 const tab = ref((route.query.tab as string) || 'overview')
 const editVisible = ref(false)
 const triggerVisible = ref(false)
+const executionsPanel = ref<{ reload: () => Promise<void> } | null>(null)
 const execStats = ref<ExecutionStatsView | null>(null)
 const editForm = reactive({
   name: '',
@@ -361,6 +364,17 @@ async function load() {
 
 function goExecution(executionId: string) {
   void router.push(`/services/${serviceId.value}/jobs/${jobId.value}/executions/${executionId}`)
+}
+
+async function onTriggered(payload: { executionId: string; replay: boolean }) {
+  // 先刷新列表，再询问是否跳转（确认框在父页面，不受触发弹窗销毁影响）
+  await load()
+  if (tab.value === 'executions') {
+    await executionsPanel.value?.reload()
+  }
+  if (await confirmViewExecution(payload.replay)) {
+    goExecution(payload.executionId)
+  }
 }
 
 function openEdit() {

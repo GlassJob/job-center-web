@@ -138,6 +138,7 @@
       :job-name="triggerTarget?.name"
       :service-name="triggerTarget?.service_name || triggerTarget?.service_code"
       :params-schema="triggerTarget?.params_schema"
+      @triggered="onTriggered"
     />
   </div>
 </template>
@@ -148,7 +149,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { directoriesApi, jobsApi } from '@/api'
 import type { DirectoryNode, JobView, ScheduleSummary } from '@/api/types'
-import { confirmAction, toastError } from '@/utils/feedback'
+import { confirmAction, confirmViewExecution, toastError } from '@/utils/feedback'
 import { primarySchedule, scheduleSummary } from '@/utils/schedule'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -302,6 +303,16 @@ function goExecution(row: JobView) {
 function openTrigger(row: JobView) {
   triggerTarget.value = row
   triggerVisible.value = true
+}
+
+async function onTriggered(payload: { executionId: string; replay: boolean }) {
+  const job = triggerTarget.value
+  if (!job) return
+  if (await confirmViewExecution(payload.replay)) {
+    void router.push(
+      `/services/${job.service_id}/jobs/${job.id}/executions/${payload.executionId}`,
+    )
+  }
 }
 
 async function toggleEnabled(row: JobView, value: boolean) {

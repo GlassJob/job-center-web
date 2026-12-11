@@ -37,6 +37,27 @@ export async function confirmAction(
   }
 }
 
+/** 触发成功后询问是否打开执行详情；等触发弹窗关掉再问。 */
+export async function confirmViewExecution(replay = false): Promise<boolean> {
+  await new Promise<void>((r) => window.setTimeout(r, 120))
+  try {
+    await ElMessageBox.confirm(
+      replay ? '已匹配到已有执行，是否打开执行详情？' : '任务已触发，是否查看本次执行？',
+      replay ? '已有执行' : '触发成功',
+      {
+        type: 'success',
+        confirmButtonText: '查看执行',
+        cancelButtonText: '留在此页',
+        distinguishCancelAndClose: true,
+        appendTo: document.body,
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function confirmDelete(name: string, supportHard = true, hardHint = '且在仍有依赖时会返回 409。'): Promise<'soft' | 'hard' | null> {
   if (!supportHard) {
     const ok = await confirmAction(`确定要删除「${name}」吗？此操作将停用该资源。`, '删除确认')

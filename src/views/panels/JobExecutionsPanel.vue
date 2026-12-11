@@ -24,6 +24,16 @@
         <el-table-column label="状态" width="120">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
+        <el-table-column label="进度" width="140">
+          <template #default="{ row }">
+            <ExecutionProgress
+              variant="compact"
+              :percent="row.attempt?.progress_percent"
+              :message="row.attempt?.progress_message"
+              :status="row.status"
+            />
+          </template>
+        </el-table-column>
         <el-table-column label="触发" width="120">
           <template #default="{ row }">{{ enumLabel(row.trigger_type, TRIGGER_TYPE_LABELS) }}</template>
         </el-table-column>
@@ -51,6 +61,7 @@ import { TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { formatTime, rangeLastDays } from '@/utils/time'
 import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
 import EChart from '@/components/charts/EChart.vue'
+import ExecutionProgress from '@/components/ExecutionProgress.vue'
 import StatusTag from '@/components/StatusTag.vue'
 
 const props = defineProps<{ serviceId: string; jobId: string }>()
@@ -118,6 +129,8 @@ watch(
   },
   { immediate: true },
 )
+
+defineExpose({ reload: loadRecent })
 </script>
 
 <style scoped>

@@ -108,6 +108,35 @@ export function seed(s: Schema): Json {
     }
 }
 
+const temporalFormats = new Set(['date', 'time', 'date-time'])
+
+/**
+ * 有 x-ui.props.valueFormat 时，日期写出格式由 Element Plus 决定，
+ * 校验不再套用 JSON Schema 的 date/time/date-time（否则会和自定义串冲突）。
+ */
+export function schemaForValidation(schema: Schema): Schema {
+    if (typeof schema !== 'object' || schema === null) return schema
+    const out: SchemaObject = {...schema}
+    const vf = out['x-ui']?.props?.valueFormat
+    if (
+        typeof out.format === 'string' &&
+        temporalFormats.has(out.format) &&
+        typeof vf === 'string' &&
+        vf.length > 0
+    ) {
+        delete out.format
+    }
+    if (out.properties) {
+        out.properties = Object.fromEntries(
+            Object.entries(out.properties).map(([k, v]) => [k, schemaForValidation(v)]),
+        )
+    }
+    if (out.items !== undefined && typeof out.items !== 'boolean') {
+        out.items = schemaForValidation(out.items)
+    }
+    return out
+}
+
 export function validator(schema: Schema): (data: unknown) => Validation {
     try {
         const ajv = new Ajv2020({
@@ -119,7 +148,7 @@ export function validator(schema: Schema): (data: unknown) => Validation {
         });
         addFormats(ajv);
         ajv.addKeyword({keyword: 'x-ui', valid: true});
-        const validate = ajv.compile(schema);
+        const validate = ajv.compile(schemaForValidation(schema));
         return data => {
             const valid = validate(data) === true;
             return {

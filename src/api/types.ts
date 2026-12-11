@@ -329,6 +329,7 @@ export interface AttemptView {
   finished_at?: string | null
   progress_percent?: number | null
   progress_message?: string
+  progress_updated_at?: string | null
   cancel_state?: string
   result?: unknown
   state_before?: unknown
@@ -614,6 +615,12 @@ export const INSTANCE_STATUSES = [
   'DRAINING',
 ] as const
 
+export interface ClientAllowedJob {
+  service_id: string
+  /** null = 该服务全部任务；[] = 零任务；非空 = 精确/prefix.* */
+  job_codes?: string[] | null
+}
+
 export interface ClientView {
   id: string
   name: string
@@ -622,6 +629,8 @@ export interface ClientView {
   hash_algo: string
   status: string
   scopes: string[]
+  /** null = 不限制资源范围 */
+  allowed_jobs?: ClientAllowedJob[] | null
   created_by?: string
   last_used_at?: string | null
   last_used_ip?: string
@@ -639,6 +648,7 @@ export interface CreateClientInput {
   name: string
   description?: string
   scopes: string[]
+  allowed_jobs?: ClientAllowedJob[] | null
 }
 
 export interface PatchClientInput {
@@ -646,6 +656,8 @@ export interface PatchClientInput {
   description?: string
   status?: string
   scopes?: string[]
+  allowed_jobs?: ClientAllowedJob[] | null
+  clear_allowed_jobs?: boolean
 }
 
 export interface DeleteClientResult {
@@ -707,6 +719,8 @@ export const CLIENT_SCOPE_OPTIONS = [
   { value: 'job.service.manage', label: '服务管理' },
   { value: 'job.job.view', label: '任务查看' },
   { value: 'job.job.manage', label: '任务管理' },
+  { value: 'job.execution.trigger', label: '手动触发' },
+  { value: 'job.execution.cancel', label: '取消执行' },
   { value: 'job.schedule.view', label: '调度查看' },
   { value: 'job.schedule.manage', label: '调度管理' },
   { value: 'job.state.view', label: '游标/状态查看' },
@@ -718,6 +732,9 @@ export const CLIENT_SCOPE_OPTIONS = [
   { value: 'job.client.manage', label: '客户端管理' },
   { value: 'job.audit.view', label: '审计查看' },
 ] as const
+
+/** 新建客户端默认 scopes（只读任务 + 触发） */
+export const DEFAULT_CLIENT_SCOPES = ['job.job.view', 'job.execution.trigger'] as const
 
 export const CONCURRENCY_POLICIES = ['ALLOW', 'FORBID', 'QUEUE'] as const
 export const CONCURRENCY_SCOPES = ['JOB', 'SCHEDULE', 'IDEMPOTENCY_KEY'] as const

@@ -61,7 +61,6 @@
             :schema="looseSchema"
             mode="json"
             show-mode-switch
-            label-position="top"
           />
         </el-form-item>
       </el-form>

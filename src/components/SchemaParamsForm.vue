@@ -1,24 +1,30 @@
 <template>
-  <div class="schema-params">
+  <el-card class="schema-params" shadow="never">
+    <template v-if="title" #header>
+      <div class="schema-params__head">
+        <span class="schema-params__title">{{ title }}</span>
+        <span v-if="hint" class="schema-params__hint">{{ hint }}</span>
+      </div>
+    </template>
     <JsonSchemaForm
       :key="formKey"
       ref="formRef"
+      class="schema-params__body"
       :schema="effectiveSchema"
       :model-value="formModel"
       :mode="editorMode"
       show-mode-switch
-      label-position="top"
       @update:model-value="onUpdate"
     />
-  </div>
+  </el-card>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
 import type { JsonObject } from '@/api/types'
-import { JsonSchemaForm } from '@/components/schema-form'
 import type { Json, Schema } from '@/components/schema-form'
+import { JsonSchemaForm } from '@/components/schema-form'
 import { isEmptyParams } from '@/utils/paramsSchema'
+import { computed, ref, watch } from 'vue'
 
 const LOOSE_OBJECT_SCHEMA: Schema = { type: 'object', additionalProperties: true }
 
@@ -26,10 +32,14 @@ const props = withDefaults(
   defineProps<{
     emptyAs?: 'object' | 'null'
     schema?: JsonObject | null
+    title?: string
+    hint?: string
   }>(),
   {
     emptyAs: 'object',
     schema: null,
+    title: '参数',
+    hint: '',
   },
 )
 
@@ -98,5 +108,63 @@ defineExpose({ validate })
 <style scoped>
 .schema-params {
   width: 100%;
+  border: 1px solid var(--jc-border);
+  border-radius: var(--jc-radius);
+  background: var(--jc-card);
+  --el-card-padding: 0;
+}
+
+.schema-params :deep(.el-card__header) {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--jc-border);
+  background: #fafafc;
+}
+
+.schema-params :deep(.el-card__body) {
+  padding: 12px 14px 14px;
+}
+
+.schema-params__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 22px;
+}
+
+.schema-params__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--jc-text);
+  letter-spacing: -0.01em;
+}
+
+.schema-params__hint {
+  font-size: 12px;
+  color: var(--jc-text-muted);
+}
+
+.schema-params__body :deep(.gs-form) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schema-params__body :deep(.el-radio-group) {
+  align-self: flex-start;
+}
+
+.schema-params__body :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.schema-params__body :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
+}
+
+.schema-params__body :deep(.gs-json .el-textarea__inner) {
+  font-family: var(--jc-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>

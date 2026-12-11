@@ -69,6 +69,16 @@
         <el-table-column label="状态" width="120">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>
         </el-table-column>
+        <el-table-column label="进度" width="140">
+          <template #default="{ row }">
+            <ExecutionProgress
+              variant="compact"
+              :percent="row.attempt?.progress_percent"
+              :message="row.attempt?.progress_message"
+              :status="row.status"
+            />
+          </template>
+        </el-table-column>
         <el-table-column label="触发方式" width="120">
           <template #default="{ row }">{{ enumLabel(row.trigger_type, TRIGGER_TYPE_LABELS) }}</template>
         </el-table-column>
@@ -122,6 +132,7 @@ import { rangeLastDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
 import EChart from '@/components/charts/EChart.vue'
+import ExecutionProgress from '@/components/ExecutionProgress.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TimeText from '@/components/TimeText.vue'
 import ServicePicker from '@/components/ServicePicker.vue'

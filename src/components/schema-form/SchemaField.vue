@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import {
-  ElInput,
-  ElInputNumber,
-  ElSwitch,
-  ElSelect,
-  ElOption,
-  ElDatePicker,
-  ElTimePicker,
-  ElFormItem,
-  ElButton,
-} from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
-import type { Json, Schema, SchemaObject, UISchema, Widgets, Issue } from './types'
-import { clone, own, obj, put, child, kind, seed, uiFor, propertyKeys, safeProps, visible, unsupported } from './core'
+import {
+    ElButton,
+    ElDatePicker,
+    ElFormItem,
+    ElInput,
+    ElInputNumber,
+    ElOption,
+    ElSelect,
+    ElSwitch,
+    ElTimePicker,
+} from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { child, clone, kind, obj, own, propertyKeys, put, safeProps, seed, uiFor, unsupported, visible } from './core'
+import type { Issue, Json, Schema, SchemaObject, UISchema, Widgets } from './types'
 
 const p = withDefaults(
   defineProps<{
@@ -73,23 +73,97 @@ const title = computed(
 const fieldLabel = computed(() => (p.compact || p.path === '' ? '' : title.value))
 const dateTypes = ['date', 'datetime', 'daterange', 'datetimerange', 'dates', 'week', 'month', 'monthrange', 'year', 'yearrange']
 const timeTypes = ['time', 'timerange']
-const dateFormat = computed(
+/** date-time / datetime 控件；写出格式优先 x-ui.props.valueFormat（Element Plus），未指定时再落 RFC3339。 */
+const isDateTimeWidget = computed(
   () =>
-    (
-      ({
-        date: 'YYYY-MM-DD',
-        datetime: 'YYYY-MM-DDTHH:mm:ssZ',
-        daterange: 'YYYY-MM-DD',
-        datetimerange: 'YYYY-MM-DDTHH:mm:ssZ',
-        dates: 'YYYY-MM-DD',
-        week: 'GGGG-[W]WW',
-        month: 'YYYY-MM',
-        monthrange: 'YYYY-MM',
-        year: 'YYYY',
-        yearrange: 'YYYY',
-      }) as Record<string, string>
-    )[w.value],
+    s.value.format === 'date-time' ||
+    w.value === 'datetime' ||
+    w.value === 'datetimerange',
 )
+/** 传给 el-date-picker 的 value-format；与 EP 一致，有则原样下发。 */
+const dateFormat = computed(() => {
+  if (valueFormat.value) return valueFormat.value
+  if (isDateTimeWidget.value) return undefined
+  return (
+    {
+      date: 'YYYY-MM-DD',
+      daterange: 'YYYY-MM-DD',
+      dates: 'YYYY-MM-DD',
+      week: 'GGGG-[W]WW',
+      month: 'YYYY-MM',
+      monthrange: 'YYYY-MM',
+      year: 'YYYY',
+      yearrange: 'YYYY',
+    } as Record<string, string>
+  )[w.value]
+})
+
+function hasTz(s: string) {
+  return /([Zz]|[+-]\d{2}:?\d{2})$/.test(s)
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, '0')
+}
+
+/** 本地墙钟 + offset，如 2026-12-11T16:00:00.000+08:00（Ajv date-time 合法）。 */
+function formatLocalDateTime(d: Date): string {
+  const offMin = -d.getTimezoneOffset()
+  const sign = offMin >= 0 ? '+' : '-'
+  const abs = Math.abs(offMin)
+  return (
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` +
+    `T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}` +
+    `.${String(d.getMilliseconds()).padStart(3, '0')}` +
+    `${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
+  )
+}
+
+/** 规范为带时区的 RFC3339（保留所选本地时刻）。 */
+function toRfc3339(v: unknown): string | undefined {
+  if (v == null || v === '') return undefined
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? undefined : formatLocalDateTime(v)
+  }
+  if (typeof v === 'string') {
+    const raw = v.trim()
+    if (!raw) return undefined
+    if (hasTz(raw)) {
+      const d = new Date(raw)
+      // 已有时区：按瞬时点转回本地墙钟展示，避免重复偏移
+      return Number.isNaN(d.getTime()) ? raw : formatLocalDateTime(d)
+    }
+    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T')
+    const d = new Date(normalized)
+    return Number.isNaN(d.getTime()) ? raw : formatLocalDateTime(d)
+  }
+  return undefined
+}
+
+function toRfc3339Value(v: unknown): Json | undefined {
+  if (Array.isArray(v)) {
+    const out = v.map((x) => toRfc3339(x) ?? null)
+    return out as Json
+  }
+  return toRfc3339(v)
+}
+
+function asPickerDate(v: unknown): Date | undefined {
+  if (v == null || v === '') return undefined
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? undefined : v
+  if (typeof v === 'string') {
+    const d = new Date(v)
+    return Number.isNaN(d.getTime()) ? undefined : d
+  }
+  return undefined
+}
+
+const datePickerValue = computed(() => {
+  if (!isDateTimeWidget.value || dateFormat.value) return p.modelValue as unknown
+  const v = p.modelValue
+  if (Array.isArray(v)) return v.map((x) => asPickerDate(x) ?? null)
+  return asPickerDate(v)
+})
 
 const itemSchema = computed(() => s.value.items ?? true)
 const itemKind = computed(() => kind(itemSchema.value))
@@ -188,7 +262,16 @@ const inputText = computed(() => (typeof p.modelValue === 'string' ? p.modelValu
 const inputNumber = computed(() => (typeof p.modelValue === 'number' ? p.modelValue : undefined))
 
 function dateSet(v: unknown) {
-  set(v === null || v === '' ? undefined : v)
+  if (v === null || v === '') {
+    set(undefined)
+    return
+  }
+  // 与 Element Plus 对齐：有 valueFormat 时 EP 已按该格式吐字符串；否则 date-time 补本地 offset RFC3339
+  if (isDateTimeWidget.value && !valueFormat.value) {
+    set(toRfc3339Value(v))
+    return
+  }
+  set(v as Json)
 }
 
 function timeSet(v: unknown) {
@@ -196,7 +279,39 @@ function timeSet(v: unknown) {
     set(undefined)
     return
   }
-  set(v)
+  // Ajv format:time 也要求带时区；补本地 offset
+  if (typeof v === 'string' && !hasTz(v)) {
+    const d = new Date(`1970-01-01T${v}`)
+    if (!Number.isNaN(d.getTime())) {
+      const off = -d.getTimezoneOffset()
+      const sign = off >= 0 ? '+' : '-'
+      const abs = Math.abs(off)
+      const hh = String(Math.floor(abs / 60)).padStart(2, '0')
+      const mm = String(abs % 60).padStart(2, '0')
+      set(`${v}${sign}${hh}:${mm}`)
+      return
+    }
+  }
+  if (Array.isArray(v)) {
+    set(
+      v.map((item) => {
+        if (typeof item === 'string' && !hasTz(item)) {
+          const d = new Date(`1970-01-01T${item}`)
+          if (!Number.isNaN(d.getTime())) {
+            const off = -d.getTimezoneOffset()
+            const sign = off >= 0 ? '+' : '-'
+            const abs = Math.abs(off)
+            const hh = String(Math.floor(abs / 60)).padStart(2, '0')
+            const mm = String(abs % 60).padStart(2, '0')
+            return `${item}${sign}${hh}:${mm}`
+          }
+        }
+        return item
+      }) as Json,
+    )
+    return
+  }
+  set(v as Json)
 }
 </script>
 
@@ -212,7 +327,7 @@ function timeSet(v: unknown) {
       :label="fieldLabel"
       :required="required"
       :error="error || rawError"
-      :class="{ 'gs-item--compact': compact }"
+      :class="{ 'gs-item--compact': compact, 'gs-item--nolabel': !fieldLabel }"
     >
       <div class="gs-control">
         <component
@@ -238,10 +353,10 @@ function timeSet(v: unknown) {
         </template>
         <el-date-picker
           v-else-if="dateTypes.includes(w)"
-          :model-value="modelValue as any"
+          :model-value="datePickerValue as any"
           v-bind="controlProps"
           :type="w as any"
-          :value-format="valueFormat ?? dateFormat"
+          :value-format="dateFormat"
           :disabled="off"
           @update:model-value="dateSet"
           @blur="emit('blur')"
@@ -281,7 +396,6 @@ function timeSet(v: unknown) {
         </template>
         <template v-else-if="type === 'array'">
           <div class="gs-array" :class="simpleItems ? 'gs-array--simple' : 'gs-array--complex'">
-            <div v-if="!arr.length" class="gs-array-empty">暂无条目</div>
             <div
               v-for="(item, i) in arr"
               :key="ids[i] ?? i"

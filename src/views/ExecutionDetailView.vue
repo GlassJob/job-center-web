@@ -86,11 +86,13 @@
                 </dd>
                 <dt>进度</dt>
                 <dd>
-                  <template v-if="execution.attempt.progress_percent != null">
-                    {{ execution.attempt.progress_percent }}%
-                    {{ execution.attempt.progress_message || '' }}
-                  </template>
-                  <template v-else>{{ execution.attempt.progress_message || '—' }}</template>
+                  <ExecutionProgress
+                    variant="inline"
+                    :percent="execution.attempt.progress_percent"
+                    :message="execution.attempt.progress_message"
+                    :updated-at="execution.attempt.progress_updated_at"
+                    :status="execution.status"
+                  />
                 </dd>
                 <dt>取消状态</dt>
                 <dd>{{ enumLabel(execution.attempt.cancel_state, CANCEL_STATE_LABELS) }}</dd>
@@ -185,6 +187,7 @@ import { CANCEL_STATE_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/lab
 import { useCrumbsStore } from '@/stores/crumbs'
 import { useSessionStore } from '@/stores/session'
 import EntityHeader from '@/components/EntityHeader.vue'
+import ExecutionProgress from '@/components/ExecutionProgress.vue'
 import StatusTag from '@/components/StatusTag.vue'
 
 const LOG_POLL_MS = 2000
