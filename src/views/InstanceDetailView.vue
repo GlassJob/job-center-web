@@ -5,13 +5,14 @@
         :name="instance.instance_key || instance.id"
         :code="instance.id"
         :status="instance.status"
-        :description="headline"
         :icon="Monitor"
         tile-color="#1C64F2"
       >
         <el-button @click="load">刷新</el-button>
       </EntityHeader>
 
+      <el-tabs v-model="tab" class="entity-tabs">
+      <el-tab-pane label="概览" name="overview">
       <div class="grid">
         <div class="jc-card info">
           <h3 class="jc-section-title">连接与负载</h3>
@@ -141,6 +142,15 @@
         <h3 class="jc-section-title">元数据</h3>
         <pre class="json">{{ pretty(instance.metadata) }}</pre>
       </div>
+      </el-tab-pane>
+      <el-tab-pane label="执行记录" name="executions">
+        <ExecutionsView
+          v-if="tab === 'executions'"
+          :fixed-service-id="instance.service_id"
+          :fixed-instance-id="instance.id"
+        />
+      </el-tab-pane>
+      </el-tabs>
     </template>
   </div>
 </template>
@@ -154,6 +164,7 @@ import { toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { formatTime, formatTimeTzLabel } from '@/utils/time'
 import { Monitor } from '@element-plus/icons-vue'
+import ExecutionsView from '@/views/ExecutionsView.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -161,6 +172,7 @@ const route = useRoute()
 const router = useRouter()
 const crumbs = useCrumbsStore()
 const loading = ref(false)
+const tab = ref((route.query.tab as string) || 'overview')
 const instance = ref<InstanceView | null>(null)
 
 const serviceId = () => route.params.serviceId as string
@@ -209,16 +221,6 @@ function timeoutText(seconds: number | null | undefined) {
   if (!seconds) return '不超时'
   return `${seconds} 秒`
 }
-
-const headline = computed(() => {
-  if (!instance.value) return ''
-  const parts = [
-    instance.value.hostname,
-    instance.value.ip_address,
-    instance.value.environment,
-  ].filter(Boolean)
-  return parts.join(' · ')
-})
 
 function pretty(value: unknown) {
   return prettyJson(value ?? {})

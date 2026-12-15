@@ -26,6 +26,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '任务', breadcrumb: [{ title: '任务' }] },
       },
       {
+        path: 'schedules',
+        name: 'schedules',
+        component: () => import('@/views/SchedulesView.vue'),
+        meta: { title: '调度', breadcrumb: [{ title: '调度' }] },
+      },
+      {
         path: 'instances',
         name: 'instances',
         component: () => import('@/views/InstancesView.vue'),
@@ -36,6 +42,12 @@ const routes: RouteRecordRaw[] = [
         name: 'executions',
         component: () => import('@/views/ExecutionsView.vue'),
         meta: { title: '执行记录', breadcrumb: [{ title: '执行记录' }] },
+      },
+      {
+        path: 'logs',
+        name: 'logs',
+        component: () => import('@/views/ErrorLogsView.vue'),
+        meta: { title: '执行日志', breadcrumb: [{ title: '执行日志' }] },
       },
       {
         path: 'triggers',

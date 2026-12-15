@@ -33,20 +33,13 @@
             <div class="jc-code">{{ row.code }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="目录" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.directory_path || '未归类' }}</template>
-        </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
             <StatusTag :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="任务" width="90">
-          <template #default="{ row }">
-            <el-button link type="primary" @click.stop="$router.push(`/jobs?service=${row.id}`)">
-              {{ row.job_count ?? '—' }}
-            </el-button>
-          </template>
+        <el-table-column label="目录" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.directory_path || '未归类' }}</template>
         </el-table-column>
         <el-table-column label="执行器" min-width="168">
           <template #default="{ row }">
@@ -55,6 +48,13 @@
                 {{ item.label }} {{ item.count }}
               </span>
             </button>
+          </template>
+        </el-table-column>
+        <el-table-column label="任务" width="90">
+          <template #default="{ row }">
+            <el-button link type="primary" @click.stop="$router.push(`/jobs?service=${row.id}`)">
+              {{ row.job_count ?? '—' }}
+            </el-button>
           </template>
         </el-table-column>
         <el-table-column label="描述" min-width="180" show-overflow-tooltip>
@@ -131,7 +131,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { directoriesApi, servicesApi } from '@/api'
 import type { DirectoryNode, OverviewInstanceCounts, Service, ServiceDetail } from '@/api/types'
-import { confirmAction, confirmDelete, toastError } from '@/utils/feedback'
+import { confirmAction, confirmDelete, confirmDisable, toastError } from '@/utils/feedback'
 import { formatTime } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -221,6 +221,10 @@ async function onSubmit() {
     ElMessage.warning('请填写编码和名称')
     return
   }
+  if (editing.value && editing.value.status !== 'DISABLED' && form.status === 'DISABLED') {
+    const ok = await confirmDisable('service', editing.value.name)
+    if (!ok) return
+  }
   saving.value = true
   try {
     if (editing.value) {
@@ -250,6 +254,10 @@ async function onSubmit() {
 }
 
 async function toggleStatus(row: Service, status: string) {
+  if (status === 'DISABLED') {
+    const ok = await confirmDisable('service', row.name)
+    if (!ok) return
+  }
   try {
     await servicesApi.patch(row.id, { status })
     ElMessage.success(status === 'ACTIVE' ? '已启用' : '已停用')

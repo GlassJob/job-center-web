@@ -9,11 +9,6 @@
         :icon="List"
         tile-color="#2E7DE9"
       >
-        <template #context>
-          <span class="ctx-k">所属服务</span>
-          <router-link :to="`/services/${job.service_id}`">{{ job.service_name || job.service_code || '服务' }}</router-link>
-          <span v-if="job.service_name && job.service_code" class="jc-code">{{ job.service_code }}</span>
-        </template>
         <template #tags>
           <StatusTag :status="job.enabled ? 'ACTIVE' : 'DISABLED'" :label="job.enabled ? '已启用' : '未启用'" />
         </template>
@@ -170,16 +165,30 @@
             @updated="load"
           />
         </el-tab-pane>
-        <el-tab-pane label="游标/状态" name="states">
-          <JobStatesPanel v-if="tab === 'states'" :service-id="serviceId" :job-id="job.id" />
+        <el-tab-pane label="触发计划" name="triggers">
+          <TriggersView
+            v-if="tab === 'triggers'"
+            :fixed-service-id="serviceId"
+            :fixed-job-id="job.id"
+          />
         </el-tab-pane>
         <el-tab-pane label="执行" name="executions">
-          <JobExecutionsPanel
+          <ExecutionsView
             v-if="tab === 'executions'"
             ref="executionsPanel"
-            :service-id="serviceId"
-            :job-id="job.id"
+            :fixed-service-id="serviceId"
+            :fixed-job-id="job.id"
           />
+        </el-tab-pane>
+        <el-tab-pane label="执行日志" name="logs">
+          <ErrorLogsView
+            v-if="tab === 'logs'"
+            :fixed-service-id="serviceId"
+            :fixed-job-id="job.id"
+          />
+        </el-tab-pane>
+        <el-tab-pane label="游标/状态" name="states">
+          <JobStatesPanel v-if="tab === 'states'" :service-id="serviceId" :job-id="job.id" />
         </el-tab-pane>
       </el-tabs>
     </template>
@@ -225,11 +234,13 @@ import TimeText from '@/components/TimeText.vue'
 import TriggerJobDialog from '@/components/TriggerJobDialog.vue'
 import { useCrumbsStore } from '@/stores/crumbs'
 import { executionTrendOption } from '@/utils/charts'
-import { confirmDelete, confirmViewExecution, toastError } from '@/utils/feedback'
+import { confirmDelete, confirmDisable, confirmViewExecution, toastError } from '@/utils/feedback'
 import { prettyJson } from '@/utils/json'
 import { CONCURRENCY_POLICY_LABELS, MISFIRE_POLICY_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
 import { formatTime, formatTimeTzLabel, rangeLastDays } from '@/utils/time'
-import JobExecutionsPanel from '@/views/panels/JobExecutionsPanel.vue'
+import ExecutionsView from '@/views/ExecutionsView.vue'
+import TriggersView from '@/views/TriggersView.vue'
+import ErrorLogsView from '@/views/ErrorLogsView.vue'
 import JobSchedulesPanel from '@/views/panels/JobSchedulesPanel.vue'
 import JobStatesPanel from '@/views/panels/JobStatesPanel.vue'
 import {
@@ -386,6 +397,11 @@ function openEdit() {
 }
 
 async function saveEdit() {
+  if (!job.value) return
+  if (job.value.enabled && !editForm.enabled) {
+    const ok = await confirmDisable('job', job.value.name)
+    if (!ok) return
+  }
   saving.value = true
   try {
     await jobsApi.patch(serviceId.value, jobId.value, { ...editForm })
@@ -402,6 +418,10 @@ async function saveEdit() {
 async function toggleEnabled() {
   if (!job.value) return
   const next = !job.value.enabled
+  if (!next) {
+    const ok = await confirmDisable('job', job.value.name)
+    if (!ok) return
+  }
   try {
     await jobsApi.patch(serviceId.value, jobId.value, { enabled: next })
     ElMessage.success(next ? '已启用' : '已停用')

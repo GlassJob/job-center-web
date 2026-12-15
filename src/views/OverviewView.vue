@@ -155,14 +155,14 @@
         </div>
         <el-empty v-if="!loading && !(overview?.upcoming.length)" description="没有已启用且带下次触发时间的调度" />
         <el-table v-else :data="overview?.upcoming || []" @row-click="goUpcoming">
+          <el-table-column label="服务" min-width="120">
+            <template #default="{ row }">{{ row.service_name }}</template>
+          </el-table-column>
           <el-table-column label="任务" min-width="180">
             <template #default="{ row }">
               <div class="name">{{ row.job_name }}</div>
               <div class="jc-code">{{ row.job_code }}</div>
             </template>
-          </el-table-column>
-          <el-table-column label="服务" min-width="120">
-            <template #default="{ row }">{{ row.service_name }}</template>
           </el-table-column>
           <el-table-column label="Cron" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">{{ row.cron_expression || '—' }}</template>
@@ -180,11 +180,11 @@
         </div>
         <el-empty v-if="!loading && !(overview?.unhealthy_instances || []).length" description="当前没有非在线执行器" />
         <el-table v-else :data="overview?.unhealthy_instances || []" @row-click="goInstance">
-          <el-table-column label="执行器" min-width="140">
-            <template #default="{ row }">{{ row.instance_key || row.id }}</template>
-          </el-table-column>
           <el-table-column label="服务" min-width="110">
             <template #default="{ row }">{{ row.service_name }}</template>
+          </el-table-column>
+          <el-table-column label="执行器" min-width="140">
+            <template #default="{ row }">{{ row.instance_key || row.id }}</template>
           </el-table-column>
           <el-table-column label="状态" width="110">
             <template #default="{ row }"><StatusTag :status="row.status" /></template>
@@ -202,14 +202,14 @@
       </div>
       <el-empty v-if="!loading && !(overview?.recent_failed.length)" description="最近没有失败执行" />
       <el-table v-else :data="overview?.recent_failed || []" @row-click="goFailed">
+        <el-table-column label="服务" min-width="120">
+          <template #default="{ row }">{{ row.service_name || row.service_code }}</template>
+        </el-table-column>
         <el-table-column label="任务" min-width="180">
           <template #default="{ row }">
             <div class="name">{{ row.job_name || row.job_code }}</div>
             <div class="jc-code">{{ row.execution_id }}</div>
           </template>
-        </el-table-column>
-        <el-table-column label="服务" min-width="120">
-          <template #default="{ row }">{{ row.service_name || row.service_code }}</template>
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }"><StatusTag :status="row.status" /></template>

@@ -20,6 +20,53 @@ export async function handleConflict(err: unknown, reload?: () => Promise<void> 
   return true
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+const disableEffects: Record<'service' | 'job', string[]> = {
+  service: [
+    '删除该服务下还没到期的自动触点',
+    '清空这些调度的下次触发时间',
+    '各条调度的启用开关保持不变',
+    '已经到期、尚未执行的触点会在认领时跳过',
+    '手动「执行一次」仍可发给在线执行器',
+    '已经在跑的执行不会被打断',
+  ],
+  job: [
+    '之后不能再手动「执行一次」',
+    '删除该任务还没到期的自动触点',
+    '清空这些调度的下次触发时间',
+    '各条调度的启用开关保持不变',
+    '已经到期、尚未执行的触点会在认领时跳过',
+    '正在排队的执行不再派发',
+    '已经在跑的执行会继续跑完',
+  ],
+}
+
+/** 停用服务或任务前确认，并列出将执行的操作。 */
+export async function confirmDisable(kind: 'service' | 'job', name: string): Promise<boolean> {
+  const title = kind === 'service' ? '停用服务' : '停用任务'
+  const items = disableEffects[kind].map((line) => `<li>${line}</li>`).join('')
+  const message = `<p>确定停用「${escapeHtml(name)}」吗？停用后会：</p><ul style="margin:8px 0 0;padding-left:1.2em;line-height:1.7">${items}</ul>`
+  try {
+    await ElMessageBox.confirm(message, title, {
+      type: 'warning',
+      dangerouslyUseHTMLString: true,
+      confirmButtonText: '停用',
+      cancelButtonText: '取消',
+      closeOnClickModal: false,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function confirmAction(
   message: string,
   title = '确认',

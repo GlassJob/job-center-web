@@ -1,6 +1,6 @@
 <template>
-  <div class="shell" :class="{ collapsed }">
-    <aside class="sidebar">
+  <el-container class="shell" :class="{ collapsed }">
+    <el-aside class="sidebar" :width="asideWidth">
       <div class="brand" @click="router.push('/')" role="link" aria-label="任务中心">
         <div class="logo" aria-hidden="true">
           <img src="/logo.svg" width="28" height="28" alt="" />
@@ -27,74 +27,71 @@
           </router-link>
         </template>
       </nav>
-    </aside>
-
-    <div class="main">
-      <header class="topbar">
-        <div class="left">
-          <button class="icon-btn" type="button" @click="collapsed = !collapsed" :title="collapsed ? '展开菜单' : '收起菜单'">
-            <el-icon :size="18"><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
-          </button>
-          <el-breadcrumb separator="/">
-            <el-breadcrumb-item v-for="(item, idx) in breadcrumbs" :key="idx" :to="item.to">
-              {{ item.title }}
-            </el-breadcrumb-item>
-          </el-breadcrumb>
-        </div>
-        <div class="right">
-          <span class="pill" :class="healthClass">
+      <div class="sidebar-foot">
+        <div class="foot-right">
+          <span class="conn" :class="healthClass" :title="healthLabel">
             <span class="dot" />
-            {{ healthLabel }}
+            <span v-show="!collapsed">{{ healthLabel }}</span>
           </span>
           <button class="operator" type="button" title="连接设置" @click="router.push('/settings')">
             <span class="avatar">{{ operatorInitial }}</span>
-            <span class="op-name">{{ settings.displayOperator }}</span>
+            <span v-show="!collapsed" class="op-name">{{ settings.displayOperator }}</span>
           </button>
         </div>
-      </header>
-      <main class="content">
-        <router-view />
-      </main>
-    </div>
-  </div>
+        <button class="fold-btn" type="button" @click="collapsed = !collapsed" :title="collapsed ? '展开菜单' : '收起菜单'">
+          <el-icon :size="18"><Fold v-if="!collapsed" /><Expand v-else /></el-icon>
+          <span v-show="!collapsed">收起菜单</span>
+        </button>
+      </div>
+    </el-aside>
+
+    <el-main class="content">
+      <router-view />
+    </el-main>
+  </el-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import {
-  AlarmClock,
-  Clock,
-  Cpu,
-  Expand,
-  Fold,
-  Grid,
-  Key,
-  List,
-  OfficeBuilding,
-  Setting,
-  Ticket,
-} from '@element-plus/icons-vue'
 import { healthApi } from '@/api'
-import { useCrumbsStore } from '@/stores/crumbs'
 import { useSettingsStore } from '@/stores/settings'
+import {
+    AlarmClock,
+    Calendar,
+    Clock,
+    Cpu,
+    Expand,
+    Fold,
+    Grid,
+    Key,
+    List,
+    OfficeBuilding,
+    Setting,
+    Ticket,
+    Warning,
+} from '@element-plus/icons-vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const router = useRouter()
 const route = useRoute()
 const settings = useSettingsStore()
-const crumbsStore = useCrumbsStore()
 const collapsed = ref(false)
+const asideWidth = computed(() =>
+  collapsed.value ? 'var(--jc-sidebar-collapsed)' : 'var(--jc-sidebar-width)',
+)
 
 const navGroups = [
   {
     title: '调度中心',
     items: [
       { to: '/', label: '概览', icon: Grid },
+      { to: '/services', label: '服务', icon: OfficeBuilding },
+      { to: '/instances', label: '执行器', icon: Cpu },
       { to: '/jobs', label: '任务', icon: List },
+      { to: '/schedules', label: '调度', icon: Calendar },
       { to: '/triggers', label: '触发计划', icon: AlarmClock },
       { to: '/executions', label: '执行记录', icon: Ticket },
-      { to: '/instances', label: '执行器', icon: Cpu },
-      { to: '/services', label: '服务', icon: OfficeBuilding },
+      { to: '/logs', label: '执行日志', icon: Warning },
     ],
   },
   {
@@ -110,10 +107,6 @@ const navGroups = [
   },
 ]
 
-const crumbs = ref<{ title: string; to?: string }[]>([{ title: '概览', to: '/' }])
-
-const breadcrumbs = computed(() => crumbs.value)
-
 function isActive(to: string): boolean {
   if (to === '/') return route.path === '/'
   if (to === '/jobs') return route.path === '/jobs' || Boolean(route.params.jobId)
@@ -121,6 +114,7 @@ function isActive(to: string): boolean {
   if (to === '/executions') {
     return route.path === '/executions' || Boolean(route.params.executionId)
   }
+  if (to === '/schedules') return route.path === '/schedules' || route.path.startsWith('/schedules')
   if (to === '/triggers') return route.path === '/triggers' || route.path.startsWith('/triggers')
   if (to === '/services') {
     if (route.params.jobId || route.params.instanceId || route.params.executionId) return false
@@ -177,85 +171,29 @@ onMounted(() => {
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
 })
-
-function syncCrumbs() {
-  const path = route.path
-  const serviceName = crumbsStore.serviceTitle || '服务'
-  const jobName = crumbsStore.jobTitle || '任务'
-  const instanceName = crumbsStore.instanceTitle || '执行器'
-  if (path === '/') {
-    crumbs.value = [{ title: '概览' }]
-    return
-  }
-  if (path === '/jobs') {
-    crumbs.value = [{ title: '任务' }]
-    return
-  }
-  if (path === '/instances') {
-    crumbs.value = [{ title: '执行器' }]
-    return
-  }
-  if (path === '/executions') {
-    crumbs.value = [{ title: '执行记录' }]
-    return
-  }
-  if (path === '/services') {
-    crumbs.value = [{ title: '服务' }]
-    return
-  }
-  if (path.startsWith('/services/')) {
-    const segs: { title: string; to?: string }[] = [
-      { title: '服务', to: '/services' },
-      { title: serviceName, to: `/services/${route.params.serviceId as string}` },
-    ]
-    if (route.params.instanceId) {
-      segs.push({ title: instanceName })
-    }
-    if (route.params.jobId) {
-      segs.push({
-        title: jobName,
-        to: `/services/${route.params.serviceId as string}/jobs/${route.params.jobId as string}`,
-      })
-    }
-    if (route.params.executionId) {
-      segs.push({ title: '执行详情' })
-    }
-    crumbs.value = segs
-    return
-  }
-  const staticCrumb = (route.meta.breadcrumb as { title: string }[] | undefined) || [
-    { title: (route.meta.title as string) || '页面' },
-  ]
-  crumbs.value = staticCrumb
-}
-
-watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.jobTitle, () => crumbsStore.instanceTitle], syncCrumbs, { immediate: true })
 </script>
 
 <style scoped>
 .shell {
   display: flex;
-  min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  overflow: hidden;
   background:
     radial-gradient(900px 320px at 12% -8%, rgba(113, 71, 232, 0.09), transparent 60%),
     var(--jc-bg);
 }
 .sidebar {
-  width: var(--jc-sidebar-width);
-  flex-shrink: 0;
+  overflow: hidden;
   background:
     linear-gradient(180deg, rgba(113, 71, 232, 0.16), transparent 180px),
     var(--jc-sidebar-bg);
   border-right: 1px solid #0e0c14;
   display: flex;
   flex-direction: column;
-  position: sticky;
-  top: 0;
-  height: 100vh;
+  height: 100%;
   transition: width 0.2s ease;
-}
-.collapsed .sidebar {
-  width: var(--jc-sidebar-collapsed);
 }
 .brand {
   display: flex;
@@ -303,6 +241,30 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   flex-direction: column;
   gap: 2px;
   overflow: auto;
+  flex: 1;
+}
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.collapsed .sidebar-foot {
+  align-items: center;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.foot-right {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+.collapsed .foot-right {
+  align-items: center;
+  width: auto;
 }
 .group-title {
   margin: 16px 10px 6px;
@@ -334,115 +296,108 @@ watch([() => route.fullPath, () => crumbsStore.serviceTitle, () => crumbsStore.j
   justify-content: center;
   padding: 0;
 }
-.main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.topbar {
-  height: var(--jc-header-height);
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(231, 232, 238, 0.95);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 20px 0 8px;
-  position: sticky;
-  top: 0;
-  z-index: 20;
-}
-.left,
-.right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.icon-btn {
+.fold-btn {
   border: 0;
   background: transparent;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  color: #4b5563;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--jc-sidebar-text);
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  gap: 10px;
+  font: inherit;
+  font-weight: 500;
+}
+.fold-btn .el-icon {
+  width: 18px;
+  flex: 0 0 18px;
+}
+.collapsed .fold-btn {
+  width: 38px;
   justify-content: center;
+  padding: 0;
 }
-.icon-btn:hover {
-  background: var(--jc-primary-soft);
-  color: var(--jc-primary);
+.fold-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
 }
-.pill {
-  display: inline-flex;
+.conn {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  background: #f3f4f6;
-  color: #6b7280;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--jc-sidebar-text);
 }
-.pill .dot {
-  width: 7px;
-  height: 7px;
+.conn .dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
   border-radius: 50%;
   background: currentColor;
+  flex: 0 0 8px;
 }
-.pill.ok {
-  background: #def7ec;
-  color: #046c4e;
-}
-.pill.warn {
-  background: #fef3c7;
-  color: #9a3412;
-}
-.pill.bad {
-  background: #fde8e8;
-  color: #9b1c1c;
+.conn.ok { color: #6ee7b7; }
+.conn.warn { color: #fcd34d; }
+.conn.bad { color: #fca5a5; }
+.collapsed .conn {
+  width: 38px;
+  justify-content: center;
+  padding: 0;
 }
 .operator {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px 0 4px;
-  border-radius: 999px;
-  background: #f6f5fb;
-  border: 1px solid var(--jc-border);
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: transparent;
+  border: 0;
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
+  color: var(--jc-sidebar-text);
 }
 .operator:hover {
-  border-color: var(--jc-primary-mid);
-  background: var(--jc-primary-soft);
+  background: rgba(255, 255, 255, 0.14);
+}
+.collapsed .operator {
+  width: 38px;
+  justify-content: center;
+  padding: 0;
 }
 .avatar {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ede9fe;
   color: var(--jc-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 18px;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11px;
 }
 .op-name {
   font-weight: 600;
-  color: #1f2937;
-  max-width: 160px;
+  color: inherit;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .content {
   padding: 22px 28px 40px;
-  flex: 1;
 }
 </style>

@@ -185,9 +185,49 @@ export interface DeleteCredentialResult {
   credential?: CredentialView
 }
 
+export interface ScheduleCountItem {
+  key: string
+  count: number
+}
+
+export interface ScheduleHourPoint {
+  at: string
+  end: string
+  count: number
+}
+
+export interface ScheduleHeatCell {
+  date: string
+  hour: number
+  minute?: number
+  count: number
+}
+
+export interface ScheduleStatsView {
+  total: number
+  enabled: number
+  disabled: number
+  missing_next_fire: number
+  next_fire_within_24h: number
+  next_fire_buckets?: ScheduleCountItem[]
+  upcoming_hours?: ScheduleHourPoint[]
+  fire_grain?: 'minute' | 'hour'
+  fire_heat_days?: string[]
+  fire_heatmap?: ScheduleHeatCell[]
+  history_days?: number
+  history_grain?: 'minute' | 'hour'
+  history_heat_days?: string[]
+  history_heatmap?: ScheduleHeatCell[]
+}
+
 export interface ScheduleView {
   id: string
   job_id: string
+  job_code?: string
+  job_name?: string
+  service_id?: string
+  service_code?: string
+  service_name?: string
   code: string
   name: string
   enabled: boolean
@@ -378,6 +418,38 @@ export interface ExecutionView {
   attempt?: AttemptView | null
 }
 
+export interface ExecutionLogBucket {
+  key: string
+  debug: number
+  info: number
+  warn: number
+  error: number
+}
+
+export interface ExecutionLogStats {
+  granularity: 'hour' | 'day' | string
+  buckets: ExecutionLogBucket[]
+  by_level: Record<string, number>
+}
+
+export interface ExecutionLogHit {
+  id: number
+  execution_id: string
+  attempt_id: string
+  sequence: number
+  level: string
+  message: string
+  truncated?: boolean
+  logged_at: string
+  created_at: string
+  job_id: string
+  job_code?: string
+  job_name?: string
+  service_id: string
+  service_code?: string
+  service_name?: string
+}
+
 export interface ExecutionLogView {
   id: number
   attempt_id: string
@@ -428,6 +500,16 @@ export interface ExecutionStatsDay {
 export interface ExecutionStatsView {
   days: ExecutionStatsDay[]
   by_status: Record<string, number>
+  heat_grain?: 'minute' | 'hour'
+  heat_days?: string[]
+  heatmap?: ScheduleHeatCell[]
+}
+
+/** 与任务列表同一筛选口径的聚合。days 只统计时间范围内的执行。 */
+export interface JobStatsView {
+  by_status: Record<string, number>
+  by_last_execution_status: Record<string, number>
+  days: ExecutionStatsDay[]
 }
 
 export interface TriggerStatsDay {
@@ -440,9 +522,20 @@ export interface TriggerStatsDay {
   cancelled: number
 }
 
+export interface TriggerExecutionDay {
+  date: string
+  total: number
+  counts: Record<string, number>
+}
+
 export interface TriggerStatsView {
   days: TriggerStatsDay[]
   by_status: Record<string, number>
+  execution_days?: TriggerExecutionDay[]
+  by_execution_status?: Record<string, number>
+  heat_grain?: 'minute' | 'hour'
+  heat_days?: string[]
+  heatmap?: ScheduleHeatCell[]
 }
 
 export interface OverviewUnhealthyInstance {
@@ -709,6 +802,11 @@ export interface PageQuery {
   schedule_id?: string
   fire_from?: string
   fire_to?: string
+  execution_status?: string
+  focus?: string
+  fire_slot?: string
+  fire_date?: string
+  history_days?: string
   hard?: boolean
   after?: number | string
   attempt_id?: string

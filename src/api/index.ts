@@ -18,12 +18,15 @@ import type {
   DeleteScheduleResult,
   DeleteServiceResult,
   DirectoryNode,
+  ExecutionLogHit,
+  ExecutionLogStats,
   ExecutionLogView,
   ExecutionStatsView,
   ExecutionView,
   HealthStatus,
   InstanceView,
   JobStateView,
+  JobStatsView,
   JobView,
   ListResult,
   OperationAuditView,
@@ -40,6 +43,7 @@ import type {
   PatchJobStateInput,
   PatchScheduleInput,
   PatchServiceInput,
+  ScheduleStatsView,
   ScheduleView,
   Service,
   ServiceDetail,
@@ -78,6 +82,9 @@ export const triggersApi = {
     service_id?: string
     job_id?: string
     schedule_id?: string
+    status?: string
+    execution_status?: string
+    fire_slot?: string
   }) => request<TriggerStatsView>('GET', '/v1/admin/triggers/stats', { query }),
 }
 
@@ -117,6 +124,16 @@ export const servicesApi = {
 export const jobsApi = {
   listGlobal: (query: PageQuery = {}) =>
     request<ListResult<JobView>>('GET', '/v1/admin/jobs', { query }).then(normalizeList),
+  stats: (query: {
+    from?: string
+    to?: string
+    service_id?: string
+    keyword?: string
+    status?: string
+    enabled?: string
+    directory_id?: string
+    schedule?: string
+  }) => request<JobStatsView>('GET', '/v1/admin/jobs/stats', { query }),
   list: (serviceId: string, query: PageQuery = {}) =>
     request<ListResult<JobView>>('GET', `/v1/admin/services/${serviceId}/jobs`, { query }).then(
       normalizeList,
@@ -163,6 +180,10 @@ export const credentialsApi = {
 }
 
 export const schedulesApi = {
+  listGlobal: (query: PageQuery = {}) =>
+    request<ListResult<ScheduleView>>('GET', '/v1/admin/schedules', { query }).then(normalizeList),
+  statsGlobal: (query: PageQuery = {}) =>
+    request<ScheduleStatsView>('GET', '/v1/admin/schedules/stats', { query }),
   list: (serviceId: string, jobId: string, query: PageQuery = {}) =>
     request<ListResult<ScheduleView>>(
       'GET',
@@ -228,6 +249,28 @@ export const statesApi = {
     ),
   remove: (serviceId: string, jobId: string, stateId: string) =>
     request<void>('DELETE', `/v1/admin/services/${serviceId}/jobs/${jobId}/states/${stateId}`),
+}
+
+export const executionLogsApi = {
+  search: (query: {
+    from: string
+    to: string
+    level?: string
+    service_id?: string
+    job_id?: string
+    keyword?: string
+    page?: number
+    limit?: number
+  }) =>
+    request<ListResult<ExecutionLogHit>>('GET', '/v1/admin/execution-logs', { query }).then(normalizeList),
+  stats: (query: {
+    from: string
+    to: string
+    level?: string
+    service_id?: string
+    job_id?: string
+    keyword?: string
+  }) => request<ExecutionLogStats>('GET', '/v1/admin/execution-logs/stats', { query }),
 }
 
 export const executionsApi = {

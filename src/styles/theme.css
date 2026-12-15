@@ -75,7 +75,8 @@ a:hover {
   color: var(--jc-primary-hover);
 }
 
-.jc-page {
+.jc-page,
+.embed-board {
   display: flex;
   flex-direction: column;
   gap: 16px;

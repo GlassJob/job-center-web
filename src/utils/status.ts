@@ -63,6 +63,12 @@ export function statusLabel(status?: string | null): string {
   return statusMeta(status).label
 }
 
+/** 触点对应执行的展示名。NONE 表示尚未生成执行，不是失败。 */
+export function executionLinkLabel(status?: string | null): string {
+  if (!status || status.toUpperCase() === 'NONE') return '无执行'
+  return statusLabel(status)
+}
+
 export function isFinalExecution(status?: string | null): boolean {
   const key = (status || '').toUpperCase()
   return ['SUCCEEDED', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'SKIPPED'].includes(key)

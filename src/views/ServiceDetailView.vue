@@ -22,6 +22,10 @@
         <el-tab-pane label="概览" name="overview">
           <div class="overview">
             <div class="counts">
+              <div class="count jc-card" @click="tab = 'instances'">
+                <div class="n">{{ service.instance_count }}</div>
+                <div class="l">执行器</div>
+              </div>
               <div class="count jc-card" @click="tab = 'jobs'">
                 <div class="n">{{ service.job_count }}</div>
                 <div class="l">任务</div>
@@ -29,10 +33,6 @@
               <div class="count jc-card" @click="tab = 'credentials'">
                 <div class="n">{{ service.credential_count }}</div>
                 <div class="l">凭据</div>
-              </div>
-              <div class="count jc-card" @click="tab = 'instances'">
-                <div class="n">{{ service.instance_count }}</div>
-                <div class="l">执行器</div>
               </div>
             </div>
             <div class="charts-row">
@@ -96,14 +96,26 @@
             </div>
           </div>
         </el-tab-pane>
+        <el-tab-pane label="执行器" name="instances">
+          <ServiceInstancesPanel v-if="tab === 'instances'" :service-id="service.id" />
+        </el-tab-pane>
         <el-tab-pane label="任务" name="jobs">
           <ServiceJobsPanel v-if="tab === 'jobs'" :service-id="service.id" />
         </el-tab-pane>
+        <el-tab-pane label="调度" name="schedules">
+          <SchedulesView v-if="tab === 'schedules'" :fixed-service-id="service.id" />
+        </el-tab-pane>
+        <el-tab-pane label="触发计划" name="triggers">
+          <TriggersView v-if="tab === 'triggers'" :fixed-service-id="service.id" />
+        </el-tab-pane>
+        <el-tab-pane label="执行记录" name="executions">
+          <ExecutionsView v-if="tab === 'executions'" :fixed-service-id="service.id" />
+        </el-tab-pane>
+        <el-tab-pane label="执行日志" name="logs">
+          <ErrorLogsView v-if="tab === 'logs'" :fixed-service-id="service.id" />
+        </el-tab-pane>
         <el-tab-pane label="凭据" name="credentials">
           <ServiceCredentialsPanel v-if="tab === 'credentials'" :service-id="service.id" />
-        </el-tab-pane>
-        <el-tab-pane label="执行器" name="instances">
-          <ServiceInstancesPanel v-if="tab === 'instances'" :service-id="service.id" />
         </el-tab-pane>
       </el-tabs>
     </template>
@@ -139,12 +151,16 @@ import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
 import EChart from '@/components/charts/EChart.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useCrumbsStore } from '@/stores/crumbs'
-import { confirmDelete, toastError } from '@/utils/feedback'
+import { confirmDelete, confirmDisable, toastError } from '@/utils/feedback'
 import { executionTrendOption, instanceStatusPieOption, statusPieOption } from '@/utils/charts'
 import { formatTimeTzLabel, rangeLastDays } from '@/utils/time'
 import ServiceCredentialsPanel from '@/views/panels/ServiceCredentialsPanel.vue'
 import ServiceInstancesPanel from '@/views/panels/ServiceInstancesPanel.vue'
 import ServiceJobsPanel from '@/views/panels/ServiceJobsPanel.vue'
+import SchedulesView from '@/views/SchedulesView.vue'
+import TriggersView from '@/views/TriggersView.vue'
+import ExecutionsView from '@/views/ExecutionsView.vue'
+import ErrorLogsView from '@/views/ErrorLogsView.vue'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -228,6 +244,11 @@ function openEdit() {
 }
 
 async function saveEdit() {
+  if (!service.value) return
+  if (service.value.status !== 'DISABLED' && editForm.status === 'DISABLED') {
+    const ok = await confirmDisable('service', service.value.name)
+    if (!ok) return
+  }
   saving.value = true
   try {
     await servicesApi.patch(serviceId(), { ...editForm })
@@ -242,6 +263,11 @@ async function saveEdit() {
 }
 
 async function toggleStatus(status: string) {
+  if (!service.value) return
+  if (status === 'DISABLED') {
+    const ok = await confirmDisable('service', service.value.name)
+    if (!ok) return
+  }
   try {
     await servicesApi.patch(serviceId(), { status })
     ElMessage.success('已更新状态')
