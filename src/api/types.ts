@@ -779,6 +779,8 @@ export interface OperationAuditView {
 
 export interface HealthStatus {
   status: string
+  /** job-center 构建版本；本地未注入时多为 dev */
+  version?: string
 }
 
 export interface PageQuery {

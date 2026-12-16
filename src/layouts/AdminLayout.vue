@@ -29,9 +29,12 @@
       </nav>
       <div class="sidebar-foot">
         <div class="foot-right">
-          <span class="conn" :class="healthClass" :title="healthLabel">
+          <span class="conn" :class="healthClass" :title="healthTitle">
             <span class="dot" />
-            <span v-show="!collapsed">{{ healthLabel }}</span>
+            <span v-show="!collapsed" class="conn-text">
+              {{ healthLabel }}
+              <span v-if="centerVersion" class="conn-ver">{{ centerVersion }}</span>
+            </span>
           </span>
           <button class="operator" type="button" title="连接设置" @click="router.push('/settings')">
             <span class="avatar">{{ operatorInitial }}</span>
@@ -125,6 +128,7 @@ function isActive(to: string): boolean {
 
 const liveOk = ref<boolean | null>(null)
 const readyOk = ref<boolean | null>(null)
+const centerVersion = ref('')
 let timer: number | undefined
 
 const healthLabel = computed(() => {
@@ -132,6 +136,11 @@ const healthLabel = computed(() => {
   if (liveOk.value && readyOk.value) return '已连接'
   if (liveOk.value && readyOk.value === false) return '存活但未就绪'
   return '无法连接'
+})
+
+const healthTitle = computed(() => {
+  if (centerVersion.value) return `${healthLabel.value} · ${centerVersion.value}`
+  return healthLabel.value
 })
 
 const healthClass = computed(() => {
@@ -150,9 +159,11 @@ async function probe() {
   try {
     const live = await healthApi.live()
     liveOk.value = live?.status === 'ok'
+    centerVersion.value = typeof live?.version === 'string' ? live.version.trim() : ''
   } catch {
     liveOk.value = false
     readyOk.value = false
+    centerVersion.value = ''
     return
   }
   try {
@@ -336,6 +347,22 @@ onUnmounted(() => {
   font-weight: 500;
   background: transparent;
   color: var(--jc-sidebar-text);
+}
+.conn-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.conn-ver {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .conn .dot {
   width: 8px;
