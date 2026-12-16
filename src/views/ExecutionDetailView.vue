@@ -2,7 +2,7 @@
   <div class="jc-page" v-loading="loading">
     <template v-if="execution">
       <EntityHeader
-        :name="execution.job_name || execution.job_code || `执行 ${shortId(execution.id)}`"
+        :name="`执行 ${shortId(execution.id)}`"
         :code="execution.id"
         :status="execution.status"
         :icon="VideoPlay"
@@ -163,8 +163,12 @@
         <el-empty v-if="!logsLoading && logs.length === 0" description="暂无日志（执行器需上报 task.log）" />
         <div v-else ref="logBox" class="log-stream" @scroll="onLogScroll">
           <div v-for="item in logs" :key="item.id" class="log-line">
-            <span class="log-meta">#{{ item.sequence }} {{ item.level }}</span>
-            <span class="log-msg">{{ item.message }}</span>
+            <span class="log-seq">#{{ item.sequence }}</span>
+            <span class="log-level">{{ item.level }}</span>
+            <div class="log-body">
+              <span class="log-msg">{{ item.message }}</span>
+              <span v-if="formatLogFields(item.fields)" class="log-fields">{{ formatLogFields(item.fields) }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -173,22 +177,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { VideoPlay } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { executionsApi } from '@/api'
 import type { ExecutionLogView, ExecutionView } from '@/api/types'
-import { handleConflict, toastError } from '@/utils/feedback'
-import { prettyJson } from '@/utils/json'
-import { isFinalExecution } from '@/utils/status'
-import { formatTime, formatTimeTzLabel } from '@/utils/time'
-import { CANCEL_STATE_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
-import { useCrumbsStore } from '@/stores/crumbs'
-import { useSessionStore } from '@/stores/session'
 import EntityHeader from '@/components/EntityHeader.vue'
 import ExecutionProgress from '@/components/ExecutionProgress.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import { useCrumbsStore } from '@/stores/crumbs'
+import { useSessionStore } from '@/stores/session'
+import { handleConflict, toastError } from '@/utils/feedback'
+import { prettyJson } from '@/utils/json'
+import { CANCEL_STATE_LABELS, TRIGGER_TYPE_LABELS, enumLabel } from '@/utils/labels'
+import { isFinalExecution } from '@/utils/status'
+import { formatTime, formatTimeTzLabel } from '@/utils/time'
+import { VideoPlay } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const LOG_POLL_MS = 2000
 
@@ -227,6 +231,29 @@ function goInstance() {
 
 function shortId(id: string): string {
   return id.length > 10 ? `${id.slice(0, 8)}…` : id
+}
+
+/** 结构化字段：空对象/null 不展示，压缩成一行 JSON。 */
+function formatLogFields(fields: unknown): string {
+  if (fields == null || fields === '') return ''
+  let value: unknown = fields
+  if (typeof fields === 'string') {
+    const trimmed = fields.trim()
+    if (!trimmed || trimmed === '{}' || trimmed === 'null' || trimmed === '[]') return ''
+    try {
+      value = JSON.parse(trimmed)
+    } catch {
+      return trimmed
+    }
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0) {
+    return ''
+  }
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
 }
 
 async function load() {
@@ -385,7 +412,32 @@ onUnmounted(() => {
   border-radius: 8px;
   padding: 10px 12px;
 }
-.log-line { display: flex; gap: 10px; }
-.log-meta { color: var(--jc-text-muted); white-space: nowrap; }
+.log-line { display: flex; gap: 6px; align-items: flex-start; }
+.log-seq {
+  color: var(--jc-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 2.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.log-level {
+  color: var(--jc-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 5ch;
+}
+.log-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
 .log-msg { white-space: pre-wrap; word-break: break-word; }
+.log-fields {
+  color: var(--jc-text-muted);
+  word-break: break-all;
+}
 </style>

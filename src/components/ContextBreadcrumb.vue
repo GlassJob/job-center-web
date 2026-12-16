@@ -54,7 +54,7 @@ function sync() {
   if (route.params.jobId && route.params.executionId) {
     segs.push({
       title: titles.value.job,
-      to: `/services/${serviceId}/jobs/${route.params.jobId as string}`,
+      to: `/services/${serviceId}/jobs/${route.params.jobId as string}?tab=executions`,
     })
   }
   items.value = segs
