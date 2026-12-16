@@ -47,10 +47,11 @@ const pickerValue = computed<[Date, Date] | null>(() => {
   return [from, to]
 })
 
-function shortcut(days: number): [Date, Date] {
-  const end = new Date()
-  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
-  return [start, end]
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function shortcut(pastDays: number, futureDays = 0): [Date, Date] {
+  const now = new Date()
+  return [new Date(now.getTime() - pastDays * DAY_MS), new Date(now.getTime() + futureDays * DAY_MS)]
 }
 
 const shortcuts = [
@@ -60,6 +61,9 @@ const shortcuts = [
   { text: '近 14 天', value: () => shortcut(14) },
   { text: '近 30 天', value: () => shortcut(30) },
   { text: '近 90 天', value: () => shortcut(90) },
+  { text: '未来 1 天', value: () => shortcut(0, 1) },
+  { text: '未来 7 天', value: () => shortcut(0, 7) },
+  { text: '近 1 天～未来 7 天', value: () => shortcut(1, 7) },
 ]
 
 function onUpdate(value: [Date, Date] | null | undefined) {

@@ -169,7 +169,7 @@ import {
   scheduleRangeHeatOption,
 } from '@/utils/charts'
 import { statusLabel } from '@/utils/status'
-import { formatTime, rangeLastDays } from '@/utils/time'
+import { formatTime, rangeAroundDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
 import EChart from '@/components/charts/EChart.vue'
@@ -216,7 +216,8 @@ const status = ref('')
 const executionStatus = ref('')
 const scheduleId = ref('')
 const jobId = ref(props.fixedJobId)
-const range = ref<[string, string] | null>(rangeLastDays(7))
+/** 默认含未来，避免图表只落在已过区间。 */
+const range = ref<[string, string] | null>(rangeAroundDays(1, 7))
 const fireSlot = ref('')
 const heatWindow = ref<{ from: string; to: string; label: string; date: string; hour: number; minute?: number } | null>(null)
 const stats = ref<TriggerStatsView | null>(null)

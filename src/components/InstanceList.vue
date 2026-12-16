@@ -90,7 +90,7 @@
       </el-table-column>
       <el-table-column label="并发" width="100">
         <template #default="{ row }">
-          {{ row.running_count ?? 0 }} / {{ row.max_concurrency ?? '—' }}
+          {{ row.running_count ?? 0 }} / {{ row.max_concurrency > 0 ? row.max_concurrency : '不限' }}
         </template>
       </el-table-column>
     </el-table>

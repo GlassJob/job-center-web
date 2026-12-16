@@ -4,12 +4,20 @@
     <template #content>
       <div class="name-row">
         <ContextBreadcrumb :current="name" :icon="icon" />
+        <el-tooltip
+          v-if="description"
+          :content="description"
+          placement="bottom"
+          :show-after="200"
+          :popper-style="{ maxWidth: '360px' }"
+        >
+          <el-icon class="desc-tip" :size="14"><InfoFilled /></el-icon>
+        </el-tooltip>
         <StatusTag v-if="status" :status="status" />
         <slot name="tags" />
         <span v-if="code" class="jc-code">{{ code }}</span>
         <el-button v-if="code" link type="primary" size="small" @click="copy(code)">复制</el-button>
       </div>
-      <p v-if="description" class="desc">{{ description }}</p>
     </template>
     <template v-if="$slots.default" #extra>
       <div class="actions">
@@ -20,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { Component } from 'vue'
 import { useRouter } from 'vue-router'
@@ -92,13 +101,14 @@ async function copy(text: string) {
   overflow: hidden;
   flex-wrap: nowrap;
 }
-.desc {
-  margin: 2px 0 0;
-  color: var(--jc-text-secondary);
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.desc-tip {
+  flex-shrink: 0;
+  color: var(--jc-text-muted, var(--el-text-color-secondary));
+  cursor: help;
+  outline: none;
+}
+.desc-tip:hover {
+  color: var(--el-color-primary);
 }
 .actions {
   display: flex;

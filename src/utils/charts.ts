@@ -544,6 +544,7 @@ export function scheduleRangeHeatOption(
                 const x = dayIndex * 24 + hour
                 for (let minute = 0; minute < 60; minute++) {
                     const count = counts.get(`${date}|${hour}|${minute}`) || 0
+                    if (count <= 0) continue
                     if (count > max) max = count
                     const on = selected?.date === date && selected.hour === hour && selected.minute === minute
                     data.push({
@@ -557,6 +558,7 @@ export function scheduleRangeHeatOption(
         axisDays.forEach((date, dayIndex) => {
             for (let hour = 0; hour < 24; hour++) {
                 const count = counts.get(`${date}|${hour}`) || 0
+                if (count <= 0) continue
                 if (count > max) max = count
                 const on = selected?.date === date && selected.hour === hour && selected.minute == null
                 data.push({
@@ -619,7 +621,7 @@ export function scheduleRangeHeatOption(
             nameTextStyle: { color: '#6b7280', fontSize: 11 },
         },
         visualMap: {
-            min: 0,
+            min: 1,
             max,
             calculable: false,
             orient: 'vertical',

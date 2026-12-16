@@ -35,11 +35,28 @@ export function toRfc3339Utc(date: Date): string {
   return date.toISOString()
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** 相对当前时刻的 [from, to]（RFC3339 UTC）。 */
+export function rangeAroundNow(pastMs: number, futureMs: number, now = new Date()): [string, string] {
+  const start = new Date(now.getTime() - pastMs)
+  const end = new Date(now.getTime() + futureMs)
+  return [toRfc3339Utc(start), toRfc3339Utc(end)]
+}
+
 /** 相对当前时刻往前推 N 天的 [from, to]（RFC3339 UTC）。 */
 export function rangeLastDays(days: number, now = new Date()): [string, string] {
-  const end = now
-  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
-  return [toRfc3339Utc(start), toRfc3339Utc(end)]
+  return rangeAroundNow(days * DAY_MS, 0, now)
+}
+
+/** 当前时刻起往后 N 天。 */
+export function rangeUpcomingDays(days: number, now = new Date()): [string, string] {
+  return rangeAroundNow(0, days * DAY_MS, now)
+}
+
+/** 过去 pastDays 天到未来 futureDays 天。 */
+export function rangeAroundDays(pastDays: number, futureDays: number, now = new Date()): [string, string] {
+  return rangeAroundNow(pastDays * DAY_MS, futureDays * DAY_MS, now)
 }
 
 /** 相对时间，适合列表扫读；精确时间用 formatTime 放在提示里。 */

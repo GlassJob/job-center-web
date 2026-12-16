@@ -35,7 +35,7 @@
             <dt>上报 IP</dt>
             <dd>{{ instance.reported_ip || '—' }}</dd>
             <dt>并发</dt>
-            <dd>{{ instance.running_count }} / {{ instance.max_concurrency }}</dd>
+            <dd>{{ instance.running_count }} / {{ instance.max_concurrency > 0 ? instance.max_concurrency : '不限' }}</dd>
             <dt>网关节点</dt>
             <dd>{{ instance.gateway_node_id || '—' }}</dd>
           </dl>
@@ -130,7 +130,7 @@
             <template #default="{ row }">{{ timeoutText(row.declared_timeout_seconds) }}</template>
           </el-table-column>
           <el-table-column label="最大并发" width="120">
-            <template #default="{ row }">{{ row.max_concurrency ?? '—' }}</template>
+            <template #default="{ row }">{{ row.max_concurrency > 0 ? row.max_concurrency : '不限' }}</template>
           </el-table-column>
           <el-table-column label="注册时间" width="180">
             <template #default="{ row }">{{ formatTime(row.registered_at) }}</template>
