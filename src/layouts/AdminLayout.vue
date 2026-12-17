@@ -357,8 +357,8 @@ onUnmounted(() => {
 }
 .conn-ver {
   font-size: 12px;
-  font-weight: 500;
-  opacity: 0.72;
+  font-weight: 400;
+  color: var(--jc-sidebar-muted, #94a3b8);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;

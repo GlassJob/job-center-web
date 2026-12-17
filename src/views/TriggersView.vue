@@ -69,6 +69,10 @@
           <el-option label="无执行" value="NONE" />
           <el-option v-for="item in EXECUTION_STATUSES" :key="item" :label="statusLabel(item)" :value="item" />
         </el-select>
+        <el-radio-group v-model="rangePreset" size="small" @change="onRangePreset">
+          <el-radio-button value="future7">未来 7 天</el-radio-button>
+          <el-radio-button value="history7">历史 7 天</el-radio-button>
+        </el-radio-group>
         <DateTimeRangeFilter v-model="range" :clearable="false" @change="onRangeChange" />
         <el-tag v-if="fireSlot" closable type="warning" @close="clearFireSlot">时刻 {{ fireSlot }}</el-tag>
         <el-tag v-if="heatWindow" closable type="warning" @close="clearHeatWindow">{{ heatWindow.label }}</el-tag>
@@ -169,7 +173,7 @@ import {
   scheduleRangeHeatOption,
 } from '@/utils/charts'
 import { statusLabel } from '@/utils/status'
-import { formatTime, rangeAroundDays } from '@/utils/time'
+import { formatTime, rangeLastDays, rangeUpcomingDays } from '@/utils/time'
 import PageHeader from '@/components/PageHeader.vue'
 import DateTimeRangeFilter from '@/components/DateTimeRangeFilter.vue'
 import EChart from '@/components/charts/EChart.vue'
@@ -216,8 +220,10 @@ const status = ref('')
 const executionStatus = ref('')
 const scheduleId = ref('')
 const jobId = ref(props.fixedJobId)
-/** 默认含未来，避免图表只落在已过区间。 */
-const range = ref<[string, string] | null>(rangeAroundDays(1, 7))
+/** 默认看未来 7 天；可快捷切到历史 7 天。 */
+type RangePreset = 'future7' | 'history7' | ''
+const rangePreset = ref<RangePreset>('future7')
+const range = ref<[string, string] | null>(rangeUpcomingDays(7))
 const fireSlot = ref('')
 const heatWindow = ref<{ from: string; to: string; label: string; date: string; hour: number; minute?: number } | null>(null)
 const stats = ref<TriggerStatsView | null>(null)
@@ -281,8 +287,14 @@ function applyQuery() {
     const to = new Date(route.query.fire_to)
     if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) && to > from) {
       range.value = [route.query.fire_from, route.query.fire_to]
+      rangePreset.value = ''
     }
   }
+}
+
+function applyRangePreset(preset: RangePreset) {
+  if (preset === 'future7') range.value = rangeUpcomingDays(7)
+  else if (preset === 'history7') range.value = rangeLastDays(7)
 }
 
 function writeQuery() {
@@ -339,7 +351,14 @@ function clearHeatWindow() {
   onFilter()
 }
 
+function onRangePreset() {
+  applyRangePreset(rangePreset.value)
+  heatWindow.value = null
+  onFilter()
+}
+
 function onRangeChange() {
+  rangePreset.value = ''
   heatWindow.value = null
   onFilter()
 }
